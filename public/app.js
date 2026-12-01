@@ -844,7 +844,11 @@ function initApply(job) {
       <div><strong>${esc(candidate.name)}</strong><span>${esc(candidate.headline || 'Completá tu titular para destacar')}</span>
       <div class="profile-bar"><span style="width:${pct}%"></span></div><small>Perfil ${pct}% completo</small></div>
     </div>
-    ${!candidate.hasCv ? `<p class="apply-warn">Tu perfil se envía completo. Si querés, sumá tu CV desde <a href="/mi-perfil">Mi perfil</a>.</p>` : ''}`;
+    ${!candidate.hasCv ? `<div class="apply-cv-nudge" role="note">
+      <strong>${icon('file', 16)} Tu postulación va sin CV adjunto</strong>
+      <p>Las empresas suelen darles prioridad a las postulaciones que incluyen un CV. Sumar el tuyo aumenta tus chances de que te contacten.</p>
+      <div class="apply-cv-nudge-actions"><a class="btn btn-lime btn-sm" href="/mi-perfil?tab=profile#cv">Subir mi CV</a><span>o enviala igual con los datos de tu perfil.</span></div>
+    </div>` : ''}`;
   }
 
   const open = () => { modal.hidden = false; document.body.style.overflow = 'hidden'; setTimeout(() => ($('#a-message') || $('#a-name')).focus(), 80); };

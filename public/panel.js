@@ -1009,6 +1009,8 @@
         profile = p.candidate; applications = a.applications; saved = s.jobs;
         invites = inv.invitations; alerts = al.alerts; recs = rc.jobs;
         render();
+        /* "Subir mi CV" (desde Postularte) llega con #cv: al cargar el perfil la página cambia de alto, así que se baja de nuevo */
+        if (location.hash === '#cv' && $('#cv')) requestAnimationFrame(() => $('#cv').scrollIntoView({ block: 'start' }));
       } catch (err) {
         if (err.status === 401) location.href = '/acceder?rol=empleado&next=/mi-perfil';
         else toast(err.message, 'err');
@@ -1050,7 +1052,7 @@
       renderAvailability();
       $('#cv-status').innerHTML = profile.hasCv
         ? `<div class="file-pill">${icon('file', 16)} <span>${esc(profile.cvName || 'cv.pdf')}</span><a href="${profile.cvUrl}" target="_blank" rel="noopener">Ver</a><button type="button" id="cv-remove">Quitar</button></div>`
-        : `<div class="file-empty">${icon('file', 18)} Todavía no cargaste tu CV. Sumalo para postularte mejor.</div>`;
+        : `<div class="file-empty cv-missing">${icon('file', 18)}<span><strong>Todavía no cargaste tu CV.</strong> Las empresas suelen darles prioridad a las postulaciones que incluyen uno: sumarlo aumenta tus chances de que te contacten.</span></div>`;
       $('#cv-remove')?.addEventListener('click', async () => {
         if (!confirm('¿Quitar tu CV?')) return;
         try { const r = await api('/api/candidate/profile', { method: 'PATCH', body: { removeCv: true } }); profile = r.candidate; render(); toast('CV eliminado', 'ok'); }

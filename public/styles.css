@@ -494,6 +494,15 @@ ul, ol { margin: 0; padding: 0; }
 .profile-bar.big { height: 8px; width: 100%; margin-top: 14px; }
 .apply-warn { font-size: 12.5px; color: var(--amber); background: var(--amber-soft); padding: 8px 10px; border-radius: 9px; margin-top: 4px; }
 .apply-warn a { color: var(--amber); font-weight: 700; text-decoration: underline; }
+/* aviso de postulación sin CV */
+.apply-cv-nudge { margin-top: 6px; padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
+.apply-cv-nudge strong { display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--amber); }
+.apply-cv-nudge p { margin: 5px 0 10px; font-size: 13px; line-height: 1.45; }
+.apply-cv-nudge-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.cv-hint { display: block; margin-top: 5px; font-size: 12px; color: var(--muted); }
+.file-empty.cv-missing { align-items: flex-start; background: var(--amber-soft); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); line-height: 1.45; }
+.file-empty.cv-missing strong { color: var(--amber); }
+#cv { scroll-margin-top: 90px; }
 .notice-soft { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 13px; }
 .notice-soft strong { display: block; font-size: 13.5px; }
 .notice-soft span { color: var(--muted); }
