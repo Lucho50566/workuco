@@ -1006,6 +1006,13 @@ function renderPage(res, file, { active = '', title = 'WorkUco', req = null, hea
       head = seo.pageMeta({ origin: originOf(req), path: pth, title, description: own ? own[1] : undefined, noindex: hidden });
       /* portada: WorkUco como organización y sitio web con buscador (datos estructurados) */
       if (pth === '/') head += `\n  ${seo.siteLd(originOf(req), { email: legal.legalInfo().email })}`;
+      /* verificación de Google Search Console y Bing Webmaster Tools (el código lo da cada herramienta; no es secreto) */
+      if (pth === '/' && !DEMO) {
+        const vg = String(process.env.WORKUCO_GOOGLE_VERIFY || '').replace(/[^\w-]/g, '');
+        const vb = String(process.env.WORKUCO_BING_VERIFY || '').replace(/[^\w-]/g, '');
+        if (vg) head += `\n  <meta name="google-site-verification" content="${vg}">`;
+        if (vb) head += `\n  <meta name="msvalidate.01" content="${vb}">`;
+      }
     } else if (head && hidden && !/name="robots"/.test(head)) head += '\n  <meta name="robots" content="noindex">';
     if (head) {
       html = html.replace(/\s*<meta name="description" content="[^"]*">/, '').replace(/\s*<meta name="robots" content="noindex">/, '');
@@ -3649,16 +3656,25 @@ const MIME = {
    - al hacer clic hacia otro sitio sólo viaja el dominio, no la dirección completa (Referrer-Policy);
    - por https, el navegador recuerda usar siempre https durante un año (HSTS). Sin includeSubDomains:
      no sabemos si todos los subdominios tienen https. */
+/* - CSP: además, nada de plugins (<object>), nadie puede cambiar la base de los links (<base>) y los
+     formularios sólo envían a WorkUco;
+   - Permissions-Policy: la página no usa cámara, micrófono ni ubicación, así que quedan apagados
+     (aunque alguien lograra meter un script, no puede pedirlos). */
 function setSecurityHeaders(req, res) {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   const https = /https/i.test(String(req.headers['x-forwarded-proto'] || '')) || !!(req.socket && req.socket.encrypted) || /^https:/.test(PUBLIC_URL);
   if (https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 }
 
 const server = http.createServer(async (req, res) => {
+  /* HEAD (lo usan buscadores, bots de vista previa y monitores) se responde igual que GET pero sin cuerpo:
+     Node ya sabe que no tiene que mandar el cuerpo porque la respuesta se creó para un HEAD. */
+  if (req.method === 'HEAD') req.method = 'GET';
   setSecurityHeaders(req, res);
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   try {
@@ -3768,6 +3784,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (INFO_PAGES[url.pathname] && req.method === 'GET') {
       return renderPage(res, 'info.html', { req, title: `${INFO_PAGES[url.pathname]} · WorkUco` });
+    }
+    /* RFC 9116: a quién avisar si alguien encuentra un problema de seguridad */
+    if (url.pathname === '/.well-known/security.txt' || url.pathname === '/security.txt') {
+      const exp = new Date(Date.now() + 180 * 86400000).toISOString().replace(/\.\d+Z$/, 'Z');
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(`Contact: mailto:${legal.legalInfo().email}\nExpires: ${exp}\nPreferred-Languages: es, en\nCanonical: ${originOf(req)}/.well-known/security.txt\nPolicy: ${originOf(req)}/privacidad\n`);
     }
     if (url.pathname === '/robots.txt') {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
