@@ -116,11 +116,12 @@
       if (name === 'talent') loadTalent();
       if (name === 'guide' && !showTab.places && window.WKGuia) { showTab.places = true; window.WKGuia.initMyPlaces($('#company-places')); }
       if (name === 'solutions') renderSolutions();
+      if (name === 'callouts' && window.WKConvoca) window.WKConvoca.render($('#convoca-root'), { jobs: data.jobs, companyName: data.company.name, stages: STAGE_ORDER.map((id) => ({ id, label: STAGE_LABEL[id] || id })) });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     $$('[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
     /* links directos: /panel#talento, #postulantes, #ofertas */
-    const HASH_TAB = { talento: 'talent', postulantes: 'applicants', ofertas: 'jobs', empresa: 'company', ia: 'ai', guia: 'guide', soluciones: 'solutions' };
+    const HASH_TAB = { convocatorias: 'callouts', callouts: 'callouts', talento: 'talent', postulantes: 'applicants', ofertas: 'jobs', empresa: 'company', ia: 'ai', guia: 'guide', soluciones: 'solutions' };
     const hashTab = () => HASH_TAB[location.hash.replace('#', '')];
     window.addEventListener('hashchange', () => { if (hashTab()) showTab(hashTab()); });
     document.addEventListener('click', (e) => {
@@ -1450,6 +1451,14 @@
             <span class="pay-input"><span>$</span><input class="input" type="number" min="0" step="100" inputmode="numeric" id="pay-cosechaprice" value="${d.settings.cosechaPrice || 45000}"></span></label>
         </div>
         <div class="pay-cv">
+          <label class="switch-row"><input type="checkbox" id="pay-sellconvoca" ${d.settings.sellConvoca ? 'checked' : ''}><span class="switch" aria-hidden="true"></span>
+            <span><strong>Vender Convocatoria masiva</strong><small>30 días. Equipo: hasta 200 personas; Cuadrilla: hasta 500. Apagado: las empresas lo piden y vos lo activás en Empresas.</small></span></label>
+          <label class="field"><span>Precio Convocatoria Equipo</span>
+            <span class="pay-input"><span>$</span><input class="input" type="number" min="100" step="100" inputmode="numeric" id="pay-convoca-equipo" value="${d.settings.convocaEquipoPrice || 15000}"></span></label>
+          <label class="field"><span>Precio Convocatoria Cuadrilla</span>
+            <span class="pay-input"><span>$</span><input class="input" type="number" min="100" step="100" inputmode="numeric" id="pay-convoca-cuadrilla" value="${d.settings.convocaCuadrillaPrice || 30000}"></span></label>
+        </div>
+        <div class="pay-cv">
           <p><strong>Avisar al celular</strong><br><small>La empresa manda su aviso, una vez, al celular de la gente de la zona que activó los avisos de empleo. Gratis durante el lanzamiento; después se cobra junto con los destacados.</small></p>
           <label class="field"><span>Precio por envío</span>
             <span class="pay-input"><span>$</span><input class="input" type="number" min="100" step="100" inputmode="numeric" id="pay-pushprice" value="${d.settings.pushPrice || 3500}"></span></label>
@@ -1476,6 +1485,8 @@
           charge: $('#pay-charge').checked, prices, sellCv: $('#pay-sellcv').checked, cvPrice: Number($('#pay-cvprice').value) || 0,
           sellCosecha: $('#pay-sellcosecha').checked, cosechaPrice: Number($('#pay-cosechaprice').value) || 0,
           pushPrice: Number($('#pay-pushprice').value) || 0,
+          sellConvoca: $('#pay-sellconvoca').checked, convocaEquipoPrice: Number($('#pay-convoca-equipo').value) || 0,
+          convocaCuadrillaPrice: Number($('#pay-convoca-cuadrilla').value) || 0,
         } });
         toast('Guardado', 'ok');
         adminPayments();
@@ -2051,7 +2062,7 @@
     try {
       const { companies } = await api('/api/admin/companies');
       wrap.innerHTML = companies.length ? `<div class="table-wrap"><table class="data">
-        <thead><tr><th>Empresa</th><th>Contacto</th><th>Ofertas</th><th>Post.</th><th>IA</th><th>Pack Cosecha</th><th>Plan</th><th>Verificada</th></tr></thead>
+        <thead><tr><th>Empresa</th><th>Contacto</th><th>Ofertas</th><th>Post.</th><th>IA</th><th>Pack Cosecha</th><th>Convocatoria</th><th>Plan</th><th>Verificada</th></tr></thead>
         <tbody>${companies.map((c) => `<tr>
           <td><div class="company-cell">${logoHtml(c.name, c.logo, 'logo-xs')}<div><div class="cell-title">${esc(c.name)}</div><div class="cell-sub">${timeAgo(c.createdAt)}</div></div></div></td>
           <td class="cell-sub">${esc(c.email)}<br>${esc(c.phone || '')}</td>
@@ -2061,6 +2072,11 @@
           <td class="cell-sub">${c.cosechaUntil
             ? `<span class="badge badge-green">Activo hasta ${fmtDate(c.cosechaUntil)}</span><br><button class="link-btn" type="button" data-cosecha-off="${c.id}">Quitar</button>`
             : `${c.cosechaRequestedAt ? `<span class="badge badge-amber">Lo pidió ${timeAgo(c.cosechaRequestedAt)}</span><br>` : ''}<button class="btn btn-outline btn-sm" type="button" data-cosecha-on="${c.id}">Activar 30 días</button>`}</td>
+          <td class="cell-sub">${c.convocaPlan
+            ? `<span class="badge badge-green">${c.convocaPlan === 'cuadrilla' ? 'Cuadrilla' : 'Equipo'} hasta ${fmtDate(c.convocaUntil)}</span><br><button class="link-btn" type="button" data-convoca-off="${c.id}">Quitar</button><br>`
+            : `${c.convocaRequest ? `<span class="badge badge-amber">Pidió ${c.convocaRequest === 'cuadrilla' ? 'Cuadrilla' : 'Equipo'}</span><br>` : ''}`}
+            <button class="btn btn-outline btn-sm" type="button" data-convoca-on="${c.id}" data-convoca-plan="equipo">Activar Equipo</button>
+            <button class="btn btn-outline btn-sm" type="button" data-convoca-on="${c.id}" data-convoca-plan="cuadrilla">Activar Cuadrilla</button></td>
           <td><select class="input" data-plan="${c.id}" style="min-height:34px;padding:4px 8px;font-size:13px">
             ${['free', 'pro', 'premium'].map((p) => `<option value="${p}"${c.plan === p ? ' selected' : ''}>${p}</option>`).join('')}
           </select></td>
@@ -2073,6 +2089,18 @@
       }));
       $$('[data-plan]').forEach((sel) => sel.addEventListener('change', async () => {
         try { await api(`/api/admin/companies/${sel.dataset.plan}`, { method: 'PATCH', body: { plan: sel.value } }); toast('Plan actualizado', 'ok'); }
+        catch (err) { toast(err.message, 'err'); }
+      }));
+      /* Convocatoria: activar 30 días (Equipo o Cuadrilla) o quitarla */
+      $$('[data-convoca-on]').forEach((b) => b.addEventListener('click', async () => {
+        const plan = b.dataset.convocaPlan;
+        if (!confirm(`¿Activar Convocatoria ${plan === 'cuadrilla' ? 'Cuadrilla' : 'Equipo'} por 30 días? Si ya tenía ese plan, se suman los días.`)) return;
+        try { await api(`/api/admin/companies/${b.dataset.convocaOn}`, { method: 'PATCH', body: { convocaPlan: plan } }); toast('Convocatoria activada por 30 días', 'ok'); adminCompanies(); }
+        catch (err) { toast(err.message, 'err'); }
+      }));
+      $$('[data-convoca-off]').forEach((b) => b.addEventListener('click', async () => {
+        if (!confirm('¿Quitar el plan de Convocatoria? La lista del equipo se conserva, pero no va a poder enviar.')) return;
+        try { await api(`/api/admin/companies/${b.dataset.convocaOff}`, { method: 'PATCH', body: { convocaPlan: null } }); toast('Convocatoria quitada', 'ok'); adminCompanies(); }
         catch (err) { toast(err.message, 'err'); }
       }));
       /* Pack Cosecha: activar 30 días o quitarlo (los avisos conservan su fecha de destacado) */

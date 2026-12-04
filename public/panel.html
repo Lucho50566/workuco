@@ -31,6 +31,7 @@
         <button type="button" class="panel-nav-item" data-tab="jobs">{{ICON_BAG}}<span>Ofertas</span></button>
         <button type="button" class="panel-nav-item" data-tab="applicants">{{ICON_USERS}}<span>Postulantes</span></button>
         <button type="button" class="panel-nav-item" data-tab="talent">{{ICON_SEARCH}}<span>Talento</span></button>
+        <button type="button" class="panel-nav-item" data-tab="callouts">{{ICON_SEND}}<span>Convocatorias</span></button>
         <button type="button" class="panel-nav-item" data-tab="company">{{ICON_BUILDING}}<span>Mi empresa</span></button>
         <button type="button" class="panel-nav-item" data-tab="guide">{{ICON_PIN}}<span>Guía</span></button>
         <button type="button" class="panel-nav-item" data-tab="ai">{{ICON_SPARKLES}}<span>IA</span></button>
@@ -139,6 +140,9 @@
         </div>
         <div class="talent-grid" id="talent-list" aria-live="polite"></div>
       </div>
+
+      <!-- CONVOCATORIAS -->
+      <div data-panel="callouts" hidden><div id="convoca-root" aria-live="polite"></div></div>
 
       <!-- EMPRESA -->
       <div data-panel="company" hidden>
@@ -307,6 +311,7 @@
 <script src="/app.js"></script>
 <script src="/guia.js"></script>
 <script src="/certificados.js"></script>
+<script src="/convoca-panel.js"></script>
 <script src="/panel.js"></script>
 </body>
 </html>

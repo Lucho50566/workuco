@@ -34,6 +34,7 @@ const cvpro = require('./lib/cvpro');
 const { createMailer, emailHtml, emailText } = require('./lib/mail');
 const pushLib = require('./lib/push');
 const bills = require('./lib/bills');
+const convoca = require('./lib/convoca');
 const DEMO = process.env.WORKUCO_DEMO === '1';
 
 const ROOT = __dirname;
@@ -684,6 +685,76 @@ function activateCosechaFor(companyId, days, body) {
   return r;
 }
 
+/* ---------- Convocatoria masiva: planes de 30 días (equipo | cuadrilla). Llega por la campanita y el celular
+   a quien tiene cuenta; al resto, la empresa se lo manda por WhatsApp con el texto armado. Nunca por mail. ---------- */
+function convocaConfig() {
+  const plans = Object.values(convoca.PLANS).map((pl) => ({ ...pl, price: Number(store.adminMeta(`price_convoca_${pl.id}`)) || pl.price }));
+  const sell = store.adminMeta('sell_convoca') === '1';
+  return { plans, sell, enabled: sell && mp.connected() && mp.isPublicHttps(PUBLIC_URL) };
+}
+const convocaSettings = () => { const c = convocaConfig(); return { convocaEquipoPrice: c.plans[0].price, convocaCuadrillaPrice: c.plans[1].price, sellConvoca: c.sell }; };
+function convocaStatus(companyId) {
+  const st = store.convocaState(companyId);
+  const cfg = convocaConfig();
+  return { ...st, plans: cfg.plans, payEnabled: cfg.enabled, days: convoca.DAYS,
+    members: store.teamMembers(companyId).length, maxMembers: st.plan ? convoca.PLANS[st.plan].maxMembers : 0 };
+}
+function activateConvocaFor(companyId, plan, body) {
+  const r = store.activateConvoca(companyId, plan, convoca.DAYS);
+  if (r) {
+    const fecha = new Date(r.until - 3 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/');
+    tryNotify('company', companyId, { kind: 'oferta', title: `Tu plan ${convoca.PLANS[plan].name} está activo`,
+      body: body || `Hasta el ${fecha}. Entrá a Convocatorias en tu panel para cargar tu equipo.`, link: '/panel#callouts' });
+  }
+  return r;
+}
+/* la página que abre cada persona con su link: quién la convoca, el mensaje y los botones Voy / No puedo */
+function convocaPageVars(r) {
+  const e = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const shell = (inner) => `<section class="band-night co-hero"><div class="container co-wrap">${inner}</div></section>`;
+  if (!r) return { BODY: shell('<p class="co-kicker">Convocatoria</p><h1 class="display">No encontramos esta convocatoria.</h1><p class="hero-sub">Revisá que el link esté completo, tal como te llegó.</p><a class="btn btn-primary" href="/">Ir a WorkUco</a>') };
+  const optedOut = store.isOptedOut(r.companyId, convoca.optKeys(r));
+  const closed = calloutClosed(r);
+  const fecha = (ms) => new Date(ms - 3 * 3600e3).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, '$3/$2 a las $4');
+  const answer = r.response === 'voy' ? '<p class="co-state co-state-yes" data-co-state>Respondiste: <strong>Voy</strong>. ¡Gracias!</p>'
+    : r.response === 'no' ? '<p class="co-state co-state-no" data-co-state>Respondiste: <strong>No puedo</strong>. Gracias por avisar.</p>'
+      : '<p class="co-state" data-co-state hidden></p>';
+  let actions;
+  if (optedOut) actions = `<p class="co-closed">Listo: no vas a recibir más mensajes de ${e(r.companyName)} por WorkUco.</p>`;
+  else if (closed) actions = `${answer}<p class="co-closed"><strong>Convocatoria cerrada.</strong> Ya no se aceptan respuestas.</p>`;
+  else {
+    actions = `${answer}
+      <div class="co-actions" role="group" aria-label="Tu respuesta">
+        <button class="co-btn co-yes${r.response === 'voy' ? ' is-on' : ''}" type="button" data-co-answer="voy"><span aria-hidden="true">✓</span> Voy</button>
+        <button class="co-btn co-no${r.response === 'no' ? ' is-on' : ''}" type="button" data-co-answer="no"><span aria-hidden="true">✕</span> No puedo</button>
+      </div>
+      <label class="co-note"><span>Nota para la empresa (opcional)</span>
+        <input type="text" maxlength="${convoca.MAX_NOTE}" placeholder="Por ejemplo: llego 7:30" value="${e(r.note)}" data-co-note></label>`;
+  }
+  const baja = optedOut ? '' : `<p class="co-baja">¿No querés recibir más mensajes de ${e(r.companyName)}? <button class="link-btn" type="button" data-co-baja>Darme de baja</button></p>`;
+  return { BODY: shell(`
+    <p class="co-kicker"><span class="co-dot" aria-hidden="true"></span> Convocatoria</p>
+    <h1 class="display co-company">${e(r.companyName)} <span class="lime">te convoca</span></h1>
+    <p class="co-via">a través de WorkUco · hola, ${e(r.name.split(' ')[0])}</p>
+    <article class="co-card" data-co-token="${e(r.token)}">
+      <h2>${e(r.title)}</h2>
+      <p class="co-msg">${e(r.message).replace(/\n/g, '<br>')}</p>
+      ${r.deadline ? `<p class="co-deadline">Respondé antes del ${fecha(r.deadline)}</p>` : ''}
+      ${actions}
+    </article>
+    ${baja}
+    <p class="co-foot">Este mensaje lo manda ${e(r.companyName)} a su equipo. WorkUco no comparte tus datos con otras empresas. <a href="/acceder?rol=empleado&amp;modo=registro&amp;next=/mi-perfil">Creá tu cuenta gratis</a> para que las próximas te lleguen directo al celular.</p>`) };
+}
+const convocaLink = (token) => `${mailOrigin()}/convocatoria/${token}`;
+const calloutClosed = (c) => (c.deadline && c.deadline < Date.now()) || (c.createdAt || c.calloutCreatedAt) < Date.now() - convoca.DAYS * 86400000;
+/* cómo ve la empresa a cada persona convocada: su respuesta y, si no le llegó por WorkUco, el WhatsApp armado */
+function recipientView(r, callout, companyName) {
+  const optedOut = store.isOptedOut(callout.companyId, convoca.optKeys(r));
+  const text = convoca.waText({ company: companyName, title: callout.title, message: callout.message, link: convocaLink(r.token) });
+  return { id: r.id, name: r.name, phone: r.phone, hasAccount: !!r.candidateId, notified: r.notified, response: r.response, note: r.note,
+    respondedAt: r.respondedAt, manual: r.manual, optedOut, waUrl: optedOut ? '' : convoca.waUrl(r.phone, text) };
+}
+
 function cvProConfig() {
   const s = cvSettings();
   const enabled = cvProAi();
@@ -731,7 +802,9 @@ async function settlePayment(mpPaymentId, { companyId = null, kind = null } = {}
       console.warn(`Pago ${p.id}: monto o moneda distintos (${p.transaction_amount} ${p.currency_id}, esperado ${row.amount} ARS)`);
     } else if (store.approvePayment(row.id, p.id)) {
       /* approvePayment devuelve true sólo la primera vez: lo que sigue pasa una sola vez por pago */
-      if (row.kind === 'cosecha') {
+      if (row.kind === 'convoca_equipo' || row.kind === 'convoca_cuadrilla') {
+        activateConvocaFor(row.company_id, row.kind.slice(8), `Pago aprobado por $ ${row.amount.toLocaleString('es-AR')}. Entrá a Convocatorias en tu panel para cargar tu equipo.`);
+      } else if (row.kind === 'cosecha') {
         activateCosechaFor(row.company_id, row.days || COSECHA_DAYS, `Pago aprobado por $ ${row.amount.toLocaleString('es-AR')}. Tus avisos de cosecha salen arriba y podés invitar hasta ${COSECHA_INVITES} personas por día.`);
       } else if (row.kind === 'prueba') {
         notifyAdmin('Llegó el pago de prueba', `$ ${row.amount.toLocaleString('es-AR')} aprobado en Mercado Pago (pago ${p.id}). El cobro funciona de punta a punta.`, '/admin#pagos');
@@ -996,7 +1069,7 @@ function assetVersion(rel) {
   } catch (_) { return ''; }
 }
 
-function renderPage(res, file, { active = '', title = 'WorkUco', req = null, head = '', status = 200, noindex = false } = {}) {
+function renderPage(res, file, { active = '', title = 'WorkUco', req = null, head = '', status = 200, noindex = false, vars = null } = {}) {
   fs.readFile(path.join(WEB, file), 'utf8', (err, html) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('No encontrado'); }
     const hidden = noindex || DEMO || /<meta name="robots" content="noindex">/.test(html);
@@ -1026,6 +1099,7 @@ function renderPage(res, file, { active = '', title = 'WorkUco', req = null, hea
       .replace('<link rel="stylesheet" href="/styles.css">', HEAD_EXTRA)
       .replace(/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#0b1612">')
       .replace(/\{\{ICON_([A-Z]+)\}\}/g, (_, name) => pageIcon(name))
+      .replace(/\{\{V_([A-Z]+)\}\}/g, (m, k) => (vars && k in vars ? vars[k] : m))
       /* /app.js → /app.js?v=<huella>: el celular lo guarda hasta que el archivo cambie */
       .replace(/(href|src)="\/([\w\-/]+\.(?:css|js))"/g, (m, attr, f) => { const v = assetVersion(f); return v ? `${attr}="/${f}?v=${v}"` : m; });
     res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1068,6 +1142,7 @@ const PAGE_ICONS = {
   X: '<path d="m6 6 12 12M18 6 6 18"/>',
   LEFT: '<path d="m15 6-6 6 6 6"/>',
   RIGHT: '<path d="m9 6 6 6-6 6"/>',
+  SEND: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4 18-7Z"/>',
   TRASH: '<path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/>',
   EDIT: '<path d="M4 20h4L20 8l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>',
   COPY: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
@@ -2431,6 +2506,138 @@ async function handleApi(req, res, url) {
     }
   }
 
+  /* ---------- Convocatoria masiva (lado empresa): siempre sobre la empresa de la sesión ---------- */
+  if (p.startsWith('/api/company/convoca')) {
+    if (!me || me.role !== 'company') return send(res, 401, { error: 'Iniciá sesión como empresa' });
+    const cid = me.company.id;
+    const st = store.convocaState(cid);
+    const needPlan = () => send(res, 402, { error: 'Activá un plan de Convocatoria para usar esta herramienta' });
+    if (p === '/api/company/convoca' && method === 'GET') return send(res, 200, convocaStatus(cid));
+    if (p === '/api/company/convoca/request' && (method === 'POST' || method === 'DELETE')) {
+      const b = method === 'POST' ? await readBody(req, 4096) : {};
+      if (method === 'POST' && !convoca.PLANS[b.plan]) return send(res, 400, { error: 'Elegí un plan' });
+      if (method === 'POST' && convocaConfig().enabled) return send(res, 400, { error: 'El plan se paga con Mercado Pago desde tu panel' });
+      store.setConvocaRequest(cid, method === 'POST' ? b.plan : null);
+      if (method === 'POST') notifyAdmin('Pedido de Convocatoria', `${me.company.name} pidió ${convoca.PLANS[b.plan].name}`, '/admin');
+      return send(res, 200, convocaStatus(cid));
+    }
+    if (p === '/api/company/convoca/checkout' && method === 'POST') {
+      const b = await readBody(req, 4096);
+      const cfg = convocaConfig();
+      const plan = cfg.plans.find((x) => x.id === b.plan);
+      if (!plan) return send(res, 400, { error: 'Elegí un plan' });
+      if (!cfg.enabled) return send(res, 400, { error: 'El pago en línea todavía no está activo. Pedilo y te contactamos.' });
+      const row = store.insertPayment({ companyId: cid, jobTitle: plan.name, days: convoca.DAYS, amount: plan.price, kind: `convoca_${plan.id}` });
+      try {
+        const pref = await mp.createPreference({ reference: row.id, title: `${plan.name} WorkUco (${convoca.DAYS} días)`, amount: plan.price, publicUrl: PUBLIC_URL, returnPath: '/panel#callouts' });
+        store.setPaymentPreference(row.id, pref.id);
+        return send(res, 200, { url: pref.url, reference: row.id });
+      } catch (e) {
+        console.warn('Mercado Pago:', e.message);
+        store.setPaymentStatus(row.id, 'error');
+        return send(res, 502, { error: 'No pudimos abrir Mercado Pago. Probá de nuevo en un rato.' });
+      }
+    }
+    if (p === '/api/company/convoca/team' && method === 'GET') {
+      return send(res, 200, { members: store.teamMembers(cid).map((m) => ({ id: m.id, name: m.name, email: m.email, phone: m.phone, group: m.group,
+        source: m.source, hasAccount: !!m.candidateId, createdAt: m.createdAt })), max: st.plan ? convoca.PLANS[st.plan].maxMembers : 0 });
+    }
+    if (p === '/api/company/convoca/team' && method === 'DELETE') { store.clearTeam(cid); return send(res, 200, { ok: true }); }
+    const teamDel = p.match(/^\/api\/company\/convoca\/team\/([a-z0-9]+)$/);
+    if (teamDel && method === 'DELETE') {
+      return store.deleteTeamMember(cid, teamDel[1]) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'No está en tu lista' });
+    }
+    if (p === '/api/company/convoca/team/import' && method === 'POST') {
+      if (!st.active) return needPlan();
+      const b = await readBody(req, 1024 * 1024);
+      if (b.consent !== true) return send(res, 400, { error: 'Marcá que estas personas son de tu equipo y aceptaron que las contactes' });
+      const parsed = convoca.parseCsv(typeof b.csv === 'string' ? b.csv : '');
+      if (!parsed.rows.length && !parsed.errors.length) return send(res, 400, { error: 'El archivo está vacío' });
+      const r = store.addTeamMembers(cid, parsed.rows, 'csv');
+      return send(res, 200, { ...r, errors: parsed.errors.slice(0, 50), errorCount: parsed.errors.length });
+    }
+    if (p === '/api/company/convoca/team/from-applicants' && method === 'POST') {
+      if (!st.active) return needPlan();
+      const b = await readBody(req, 4096);
+      const apps = store.applicationsForCompany(cid, { jobId: clean(b.jobId, 40), stage: clean(b.stage, 20) });
+      const rows = apps.map((a) => ({ name: a.name || (a.candidate && a.candidate.name) || '', email: a.email, phone: a.phone, group: clean(b.group, 40), candidateId: a.candidateId }));
+      return send(res, 200, store.addTeamMembers(cid, rows, 'postulante'));
+    }
+    if (p === '/api/company/convoca/callouts' && method === 'GET') return send(res, 200, { callouts: store.callouts(cid) });
+    if (p === '/api/company/convoca/callouts' && method === 'POST') {
+      if (!st.active) return needPlan();
+      const b = await readBody(req, 64 * 1024);
+      const title = convoca.cleanText(b.title, convoca.MAX_TITLE).replace(/\s+/g, ' ');
+      const message = convoca.cleanText(b.message, convoca.MAX_MSG);
+      if (!title) return send(res, 400, { error: 'Poné un título', fields: { title: 'Falta el título' } });
+      if (!message) return send(res, 400, { error: 'Escribí el mensaje', fields: { message: 'Falta el mensaje' } });
+      let deadline = null;
+      if (b.deadline != null && b.deadline !== '') {
+        deadline = Number(b.deadline);
+        if (!Number.isFinite(deadline) || deadline <= Date.now() || deadline > Date.now() + convoca.DAYS * 86400000) {
+          return send(res, 400, { error: 'La fecha límite tiene que ser en los próximos 30 días', fields: { deadline: 'Fecha inválida' } });
+        }
+      }
+      const all = store.teamMembers(cid);
+      const max = convoca.PLANS[st.plan].maxMembers;
+      if (all.length > max) return send(res, 400, { error: `Tu lista tiene ${all.length} personas y tu plan permite ${max}. Borrá algunas o pasate al plan Cuadrilla.` });
+      const ids = Array.isArray(b.memberIds) ? new Set(b.memberIds.map(String)) : null;
+      const group = clean(b.group, 40);
+      const members = all.filter((m) => (ids ? ids.has(m.id) : !group || m.group === group));
+      if (!members.length) return send(res, 400, { error: 'No hay personas para convocar' });
+      const can = convoca.checkSend(store.calloutSentTimes(cid));
+      if (!can.ok) return send(res, 429, { error: can.error });
+      const { callout, recipients } = store.insertCallout({ companyId: cid, title, message, deadline, members });
+      for (const r of recipients) {
+        if (!r.candidateId) continue;
+        const link = `/convocatoria/${r.token}`;
+        try {
+          store.notify('candidate', r.candidateId, { kind: 'convocatoria', title: `${me.company.name} te convoca`, body: title, link });
+          pushTo('candidate', r.candidateId, { title: `${me.company.name} te convoca`, body: title, url: link });
+          store.markRecipientNotified(r.id);
+        } catch (e) { console.warn('Convocatoria:', e.message); }
+      }
+      const c = store.callout(cid, callout.id);
+      return send(res, 200, { callout: c, recipients: store.calloutRecipients(c.id).map((r) => recipientView(r, c, me.company.name)) });
+    }
+    const coM = p.match(/^\/api\/company\/convoca\/callouts\/([a-z0-9]+)(?:\/recipients\/([a-z0-9]+))?$/);
+    if (coM) {
+      const c = store.callout(cid, coM[1]);
+      if (!c) return send(res, 404, { error: 'Convocatoria no encontrada' });
+      if (!coM[2] && method === 'GET') {
+        return send(res, 200, { callout: { ...c, closed: !!calloutClosed(c) }, recipients: store.calloutRecipients(c.id).map((r) => recipientView(r, c, me.company.name)) });
+      }
+      if (coM[2] && method === 'POST') {
+        const r = store.recipient(c.id, coM[2]);
+        if (!r) return send(res, 404, { error: 'Persona no encontrada' });
+        const b = await readBody(req, 4096);
+        if (![null, 'voy', 'no'].includes(b.response)) return send(res, 400, { error: 'Respuesta inválida' });
+        store.answerRecipient(r.id, b.response, r.note, true);
+        return send(res, 200, { recipient: recipientView(store.recipient(c.id, r.id), c, me.company.name), callout: store.callout(cid, c.id) });
+      }
+    }
+    return send(res, 404, { error: 'API no encontrada' });
+  }
+
+  /* ---------- Convocatoria: respuesta de la persona (link propio, sin cuenta) ---------- */
+  const pubCo = p.match(/^\/api\/convocatoria\/([A-Za-z0-9_-]{20,80})(\/baja)?$/);
+  if (pubCo && method === 'POST') {
+    const r = store.recipientByToken(pubCo[1]);
+    if (!r) return send(res, 404, { error: 'No encontramos esta convocatoria' });
+    if (pubCo[2]) {
+      store.addOptout(r.companyId, convoca.optKeys(r));
+      store.removeOptedOutMembers(r.companyId, convoca.optKeys(r));
+      return send(res, 200, { ok: true, optedOut: true });
+    }
+    if (calloutClosed(r)) return send(res, 410, { error: 'Esta convocatoria ya está cerrada' });
+    if (store.isOptedOut(r.companyId, convoca.optKeys(r))) return send(res, 410, { error: 'Te diste de baja de los mensajes de esta empresa' });
+    const b = await readBody(req, 4096);
+    if (!['voy', 'no'].includes(b.response)) return send(res, 400, { error: 'Elegí "Voy" o "No puedo"' });
+    store.answerRecipient(r.id, b.response, typeof b.note === 'string' ? b.note : '', false);
+    const n = store.recipientByToken(pubCo[1]);
+    return send(res, 200, { response: n.response, note: n.note });
+  }
+
   const compJobPush = p.match(/^\/api\/company\/jobs\/([a-z0-9]+)\/push$/);
   if (compJobPush && (method === 'GET' || method === 'POST')) {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Iniciá sesión como empresa' });
@@ -3466,7 +3673,7 @@ async function handleApi(req, res, url) {
     const cfg = payConfig();
     return send(res, 200, {
       mp: { connected: mp.connected(), publicUrl: mp.isPublicHttps(PUBLIC_URL), webhookSecret: mp.hasWebhookSecret() },
-      settings: { charge: cfg.charge, prices: cfg.prices, ...cvSettings(), cosechaPrice: cosechaConfig().price, sellCosecha: cosechaConfig().sell, pushPrice: pushJobConfig().price }, enabled: cfg.enabled, featuredDays: FEATURED_DAYS,
+      settings: { charge: cfg.charge, prices: cfg.prices, ...cvSettings(), cosechaPrice: cosechaConfig().price, sellCosecha: cosechaConfig().sell, pushPrice: pushJobConfig().price, ...convocaSettings() }, enabled: cfg.enabled, featuredDays: FEATURED_DAYS,
       cvPro: { ai: cvProAi(), canPay: cvProConfig().canPay },
       totals: store.paymentTotals(),
       payments: store.allPayments().map((x) => ({
@@ -3530,8 +3737,14 @@ async function handleApi(req, res, url) {
     if ('sellCosecha' in b) store.setAdminMeta('sell_cosecha', b.sellCosecha ? '1' : '0');
     if ('pushPrice' in b && !okPrice(Number(b.pushPrice))) return send(res, 400, { error: 'El precio de "Avisar al celular" tiene que ser un número entero de pesos (mínimo $ 100)' });
     if ('pushPrice' in b) store.setAdminMeta('price_push', Number(b.pushPrice));
+    for (const [k, id] of [['convocaEquipoPrice', 'equipo'], ['convocaCuadrillaPrice', 'cuadrilla']]) {
+      if (k in b && !okPrice(Number(b[k]))) return send(res, 400, { error: `El precio de ${convoca.PLANS[id].name} tiene que ser un número entero de pesos (mínimo $ 100)` });
+    }
+    if ('convocaEquipoPrice' in b) store.setAdminMeta('price_convoca_equipo', Number(b.convocaEquipoPrice));
+    if ('convocaCuadrillaPrice' in b) store.setAdminMeta('price_convoca_cuadrilla', Number(b.convocaCuadrillaPrice));
+    if ('sellConvoca' in b) store.setAdminMeta('sell_convoca', b.sellConvoca ? '1' : '0');
     const cfg = payConfig();
-    return send(res, 200, { settings: { charge: cfg.charge, prices: cfg.prices, ...cvSettings(), cosechaPrice: cosechaConfig().price, sellCosecha: cosechaConfig().sell, pushPrice: pushJobConfig().price }, enabled: cfg.enabled });
+    return send(res, 200, { settings: { charge: cfg.charge, prices: cfg.prices, ...cvSettings(), cosechaPrice: cosechaConfig().price, sellCosecha: cosechaConfig().sell, pushPrice: pushJobConfig().price, ...convocaSettings() }, enabled: cfg.enabled });
   }
 
   if (p === '/api/admin/search' && method === 'GET') {
@@ -3558,6 +3771,8 @@ async function handleApi(req, res, url) {
         logo: mediaUrl(c.logo_file), createdAt: c.created_at,
         ai: c.ai_provider ? { provider: c.ai_provider, enabled: !!c.ai_enabled, hasKey: !!c.ai_key } : null,
         cosechaUntil: c.cosecha_until && c.cosecha_until > Date.now() ? c.cosecha_until : null, cosechaRequestedAt: c.cosecha_req_at || null,
+        convocaPlan: c.convoca_plan && c.convoca_until > Date.now() ? c.convoca_plan : null,
+        convocaUntil: c.convoca_until && c.convoca_until > Date.now() ? c.convoca_until : null, convocaRequest: c.convoca_req_plan || null,
       })),
     });
   }
@@ -3582,7 +3797,12 @@ async function handleApi(req, res, url) {
     if ('verified' in b) patch.verified = !!b.verified;
     if ('plan' in b) patch.plan = ['free', 'pro', 'premium'].includes(b.plan) ? b.plan : 'free';
     if ('cosechaDays' in b && b.cosechaDays !== null && Number(b.cosechaDays) !== COSECHA_DAYS) return send(res, 400, { error: `El Pack Cosecha dura ${COSECHA_DAYS} días` });
+    if ('convocaPlan' in b && b.convocaPlan !== null && !convoca.PLANS[b.convocaPlan]) return send(res, 400, { error: 'Plan de Convocatoria inválido' });
     if (!store.company(admCompany[1])) return send(res, 404, { error: 'Empresa no encontrada' });
+    if ('convocaPlan' in b) {
+      if (b.convocaPlan === null) store.endConvoca(admCompany[1]);
+      else activateConvocaFor(admCompany[1], b.convocaPlan);
+    }
     if ('cosechaDays' in b) {
       if (b.cosechaDays === null) store.endCosecha(admCompany[1]);
       else activateCosechaFor(admCompany[1], COSECHA_DAYS);
@@ -3703,6 +3923,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/changas' && req.method === 'GET') {
       return renderPage(res, 'changas.html', { req, active: '/changas', title: 'Changas y trabajos por temporada · WorkUco' });
+    }
+    const coPage = url.pathname.match(/^\/convocatoria\/([A-Za-z0-9_-]{20,80})$/);
+    if (coPage && req.method === 'GET') {
+      const r = store.recipientByToken(coPage[1]);
+      if (!r) return renderPage(res, 'convocatoria.html', { req, title: 'Convocatoria · WorkUco', status: 404, noindex: true, vars: convocaPageVars(null) });
+      return renderPage(res, 'convocatoria.html', { req, title: `${r.companyName} te convoca · WorkUco`, noindex: true, vars: convocaPageVars(r) });
     }
     if (url.pathname === '/cosecha' && req.method === 'GET') {
       return renderPage(res, 'cosecha.html', { req, active: '/changas', title: 'Cosecha en el Valle de Uco · WorkUco' });
@@ -3841,12 +4067,38 @@ const server = http.createServer(async (req, res) => {
 });
 
 /* Demo para la versión pública */
+/* demo de Convocatoria: Finca Los Nogales con plan Cuadrilla, su equipo (ficticio) y una convocatoria con respuestas */
+function seedConvocaDemo() {
+  const cid = 'cdemo02finca';
+  if (!store.company(cid)) return;
+  store.activateConvoca(cid, 'cuadrilla', convoca.DAYS);
+  const names = ['Martina Salinas', 'Diego Ferreyra', 'Rosa Quiroga', 'Luis Moyano', 'Carla Funes', 'Hugo Ríos', 'Nadia Videla', 'Ramón Ortiz',
+    'Sofía Lucero', 'Pablo Gil', 'Elena Ponce', 'Tomás Aguilar'];
+  const phones = ['2622 512345', '2622 578901'];
+  const rows = names.map((name, i) => ({ name, phone: phones[i] || `2622 5${String(10000 + i * 731).slice(-5)}`, group: i < 8 ? 'Poda' : 'Cosecha' }));
+  store.addTeamMembers(cid, rows, 'csv');
+  const t = Date.now() - 2 * 3600e3;
+  const { recipients } = store.insertCallout({ companyId: cid, title: 'Poda en finca, lunes 7 hs',
+    message: 'Hola, equipo. El lunes arrancamos la poda en el cuartel norte. Nos juntamos a las 7 en la entrada de la finca. Traigan tijera y guantes; el almuerzo lo pone la finca.',
+    deadline: Date.now() + 2 * 86400000, members: store.teamMembers(cid).filter((m) => m.group === 'Poda') });
+  store.run('UPDATE callouts SET created_at=? WHERE company_id=?', t, cid);
+  const ans = [['voy', 'llego 7:30'], ['voy', ''], ['no', 'tengo turno médico'], ['voy', ''], [null, ''], ['voy', 'voy con mi hermano'], [null, ''], [null, '']];
+  recipients.forEach((r, i) => {
+    if (ans[i] && ans[i][0]) store.answerRecipient(r.id, ans[i][0], ans[i][1], i === 3);
+    if (r.candidateId) {
+      store.notify('candidate', r.candidateId, { kind: 'convocatoria', title: 'Finca Los Nogales te convoca', body: 'Poda en finca, lunes 7 hs', link: `/convocatoria/${r.token}`, createdAt: t });
+      store.markRecipientNotified(r.id);
+    }
+  });
+}
+
 if (process.env.WORKUCO_DEMO === '1') {
   try {
     if (store.isEmpty()) {
       const { companies, candidates, jobs, applications, invitations, notifications } = demo.build();
       store.seedDemo({ companies, candidates, jobs, applications, invitations, notifications });
       console.log(`Demo: ${jobs.length} ofertas, ${applications.length} postulaciones y ${(candidates || []).length} perfiles cargados`);
+      seedConvocaDemo();
     }
   } catch (e) { console.error('Demo seed:', e.message); }
 }
