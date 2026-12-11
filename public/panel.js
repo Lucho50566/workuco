@@ -1723,7 +1723,7 @@
         <div class="form-grid">
           <div class="field"><label>Puesto</label><input class="input" data-f="title" value="${esc(d.title)}" maxlength="120"><span class="error-text" data-error="title" hidden></span></div>
           <div class="field"><label>Empresa</label><input class="input" data-f="companyName" value="${esc(d.companyName)}" maxlength="120"><span class="error-text" data-error="companyName" hidden></span></div>
-          <div class="field"><label>Localidad</label><select class="input" data-f="locality"><option value="">Elegí…</option>${opts(meta.localities, d.locality)}</select><span class="error-text" data-error="locality" hidden></span></div>
+          <div class="field"><label>Localidad</label><select class="input" data-f="locality"><option value="">Elegí…</option>${opts(meta.jobLocalities || meta.localities, d.locality)}</select><span class="error-text" data-error="locality" hidden></span></div>
           <div class="field"><label>Rubro</label><select class="input" data-f="category">${opts(meta.categories, d.category)}</select></div>
           <div class="field"><label>Tipo</label><select class="input" data-f="type">${opts(meta.types, d.type)}</select></div>
           <div class="field"><label>Modalidad</label><select class="input" data-f="modality">${opts(meta.modalities, d.modality)}</select></div>
@@ -2015,12 +2015,12 @@
     if (!j) return;
     const meta = await W.loadMeta();
     const fill = (sel, items, val) => { const el = $(sel); el.innerHTML = items.map((i) => `<option value="${esc(i)}">${esc(i)}</option>`).join(''); el.value = val; };
-    fill('#e-locality', meta.localities, j.locality);
+    fill('#e-locality', meta.jobLocalities || meta.localities, j.locality);
     fill('#e-category', meta.categories, j.category);
     fill('#e-type', meta.types, j.type);
     fill('#e-modality', meta.modalities, j.modality);
     $('#e-id').value = j.id; $('#e-title').value = j.title; $('#e-desc').value = j.description;
-    $('#e-salary').value = j.salary || ''; $('#e-contact').value = j.contactEmail || ''; $('#e-closes').value = j.closesAt || '';
+    $('#e-salary').value = j.salary || ''; $('#e-contact').value = j.contactEmail || ''; $('#e-contact').required = !!j.contactEmail; $('#e-closes').value = j.closesAt || '';
     $('#edit-modal').hidden = false;
     document.body.style.overflow = 'hidden';
     $('#edit-form').onsubmit = async (e) => {

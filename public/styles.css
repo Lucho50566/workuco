@@ -596,6 +596,7 @@ select.input { appearance: none; padding-right: 34px;
 .pick-card { display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; color: var(--ink); transition: .13s; }
 .pick-card:hover { border-color: var(--green); background: var(--green-softer); }
 .pick-card.is-active { border-color: var(--green); background: var(--green-soft); box-shadow: 0 0 0 2px rgba(10,130,99,.10); }
+.pick-card[data-loc="Todo el Valle de Uco"] { grid-column: 1 / -1; }
 .pick-card strong { display: block; font-size: 14px; }
 .pick-card small { display: block; color: var(--muted); font-size: 11.5px; }
 .pick-compact { padding: 11px 12px; }

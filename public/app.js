@@ -1142,9 +1142,9 @@ async function initPublish() {
   $('#cat-tiles').innerHTML = meta.categories.map((c) =>
     `<button type="button" class="pick-tile${s.category === c ? ' is-active' : ''}" data-cat="${esc(c)}">
       <span class="pick-icon">${icon(catIcon(c), 19)}</span><span>${esc(c)}</span></button>`).join('');
-  $('#loc-cards').innerHTML = meta.localities.map((l) =>
+  $('#loc-cards').innerHTML = (meta.jobLocalities || meta.localities).map((l) =>
     `<button type="button" class="pick-card${s.locality === l ? ' is-active' : ''}" data-loc="${esc(l)}">
-      ${icon('pin', 20)}<span><strong>${esc(l)}</strong><small>Valle de Uco</small></span></button>`).join('');
+      ${icon('pin', 20)}<span><strong>${esc(l)}</strong><small>${meta.localities.includes(l) ? 'Valle de Uco' : 'San Carlos, Tunuyán y Tupungato'}</small></span></button>`).join('');
   $('#mod-cards').innerHTML = meta.modalities.map((m) =>
     `<button type="button" class="pick-card pick-compact${s.modality === m ? ' is-active' : ''}" data-mod="${esc(m)}">
       ${icon(m === 'Remoto' ? 'settings' : m === 'Híbrido' ? 'chart' : 'building', 18)}<span><strong>${esc(m)}</strong></span></button>`).join('');

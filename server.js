@@ -13,7 +13,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {
   Store, uid, now, jparse, IMPORT_REASONS,
-  LOCALITIES, CATEGORIES, TYPES, MODALITIES, BENEFITS, STAGES, STAGE_LABEL, SALARY_PERIODS, MONTH_FACTOR,
+  LOCALITIES, ALL_VALLE, JOB_LOCALITIES, CATEGORIES, TYPES, MODALITIES, BENEFITS, STAGES, STAGE_LABEL, SALARY_PERIODS, MONTH_FACTOR,
 } = require('./lib/store');
 const { matchScore, norm } = require('./lib/match');
 const { TEMPLATES } = require('./lib/templates');
@@ -325,7 +325,7 @@ function validateJob(b, { hasFlyer = false } = {}) {
   const errors = {};
   const title = clean(b.title, 120);
   const description = cleanMultiline(b.description, 8000);
-  const locality = LOCALITIES.includes(b.locality) ? b.locality : '';
+  const locality = JOB_LOCALITIES.includes(b.locality) ? b.locality : '';
   const category = CATEGORIES.includes(b.category) ? b.category : '';
   const type = TYPES.includes(b.type) ? b.type : '';
   const modality = MODALITIES.includes(b.modality) ? b.modality : '';
@@ -630,7 +630,7 @@ function sendJobPush(j, { paid = false } = {}) {
   if (!ids.length || !store.claimJobPush(j.id)) return 0;
   const company = store.company(j.companyId);
   for (const id of ids) {
-    pushTo('candidate', id, { title: `Empleo nuevo en ${j.locality}: ${j.title}`, body: `${company ? company.name : 'Una empresa'} busca personal. Tocá para ver el aviso.`, url: `/oferta/${j.id}` });
+    pushTo('candidate', id, { title: `Empleo nuevo en ${j.locality === ALL_VALLE ? 'todo el Valle de Uco' : j.locality}: ${j.title}`, body: `${company ? company.name : 'Una empresa'} busca personal. Tocá para ver el aviso.`, url: `/oferta/${j.id}` });
   }
   store.finishJobPush(j.id, ids);
   tryNotify('company', j.companyId, { kind: 'oferta', title: `Tu aviso le llegó al celular a ${ids.length} persona${ids.length === 1 ? '' : 's'}`, body: j.title, link: '/panel#ofertas' });
@@ -869,7 +869,7 @@ function alertLabel(a) {
   return [a.q ? `"${a.q}"` : '', a.gig ? 'Changas' : '', a.category, alertLocs(a).join(' o '), a.type, a.modality].filter(Boolean).join(' · ');
 }
 function alertMatches(a, j) {
-  if (alertLocs(a).length && !alertLocs(a).includes(j.locality)) return false;
+  if (alertLocs(a).length && j.locality !== ALL_VALLE && !alertLocs(a).includes(j.locality)) return false;
   if (a.category && a.category !== j.category) return false;
   if (a.type && a.type !== j.type) return false;
   if (a.modality && a.modality !== j.modality) return false;
@@ -1744,7 +1744,7 @@ async function handleApi(req, res, url) {
   /* ---------- metadatos ---------- */
   if (p === '/api/meta' && method === 'GET') {
     return send(res, 200, {
-      localities: LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES,
+      localities: LOCALITIES, jobLocalities: JOB_LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES,
       benefits: BENEFITS, stages: STAGES.map((id) => ({ id, label: STAGE_LABEL[id] })),
       aiProviders: ai.PROVIDERS,
       salaryPeriods: SALARY_PERIODS, templates: TEMPLATES, counts: store.publicCounts(), contactWa: CONTACT_WA,
@@ -2875,7 +2875,7 @@ async function handleApi(req, res, url) {
     const cfg = ai.configOf(store.company(me.company.id));
     if (!cfg.provider || !cfg.apiKey) return send(res, 400, { error: 'Configurá tu IA en Panel → IA para completar el aviso desde el flyer' });
     try {
-      const meta = { localities: LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES };
+      const meta = { localities: JOB_LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES };
       const { system, user } = buildImportPrompt(meta);
       const raw = await ai.callProvider(cfg, { system, user, images: [{ mime: img.mime, base64: img.buf.toString('base64') }], maxTokens: 3000 });
       const { drafts } = normalizeDrafts(raw, meta, '', 1);
@@ -3166,7 +3166,7 @@ async function handleApi(req, res, url) {
   /* ---------- avisos importados (admin) ---------- */
   if (p.startsWith('/api/admin/import')) {
     if (!me || me.role !== 'admin') return send(res, 401, { error: 'No autorizado' });
-    const importMeta = { localities: LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES };
+    const importMeta = { localities: JOB_LOCALITIES, categories: CATEGORIES, types: TYPES, modalities: MODALITIES };
 
     if (p === '/api/admin/import/config' && method === 'GET') {
       const cfg = ai.importConfig();
@@ -3235,7 +3235,7 @@ async function handleApi(req, res, url) {
         return send(res, 409, { code: 'duplicate', error: 'Ya hay un aviso igual de esta empresa publicado' });
       }
       const co = store.findUnclaimed({ phoneNorm, nameNorm })
-        || store.createUnclaimed({ name: companyName, phone: contactPhone, locality: v.data.locality, phoneNorm, nameNorm });
+        || store.createUnclaimed({ name: companyName, phone: contactPhone, locality: v.data.locality === ALL_VALLE ? '' : v.data.locality, phoneNorm, nameNorm });
       const flyerFile = b.flyer ? saveImage(b.flyer, 'flyer') : null;
       const limit = addDaysAR(30);
       const closesAt = v.data.closesAt && v.data.closesAt < limit ? v.data.closesAt : limit;
@@ -3448,9 +3448,14 @@ async function handleApi(req, res, url) {
     }
     if ('rejectReason' in b) patch.rejectReason = clean(b.rejectReason, 300);
     if (Object.keys(b).some((k) => ['title', 'description', 'locality', 'category', 'type', 'modality'].includes(k))) {
-      const merged = { ...j, ...b, contactEmail: b.contactEmail || j.contactEmail };
-      const v = validateJob(merged);
+      /* un aviso importado puede tener sólo teléfono (o sólo flyer): se edita igual, sin inventarle un email */
+      const owner = store.company(j.companyId);
+      const email = b.contactEmail || j.contactEmail;
+      const noEmail = !email && !!owner && owner.claimed === 0;
+      const merged = { ...j, ...b, contactEmail: noEmail ? 'sin-email@import.workuco' : email };
+      const v = validateJob(merged, { hasFlyer: (j.flyers || []).length > 0 });
       if (!v.ok) return send(res, 400, { error: 'Revisá los datos', fields: v.errors });
+      if (noEmail) v.data.contactEmail = '';
       Object.assign(patch, v.data);
     }
     let updated = store.updateJob(j.id, patch);
