@@ -49,7 +49,7 @@
         <span class="place-cat">${sIcon(p.section, 15)} ${esc(p.category)}</span>
         <h3 class="place-name"><a href="${href}">${esc(p.name)}</a></h3>
         <p class="place-loc">${esc(p.localities.join(' · '))}${p.homeService ? ' · A domicilio' : ''}</p>
-        ${openLabel(p.open)}
+        ${p.booking ? `<span class="place-open is-turnos">${W.icon('clock', 13)} Turnos online</span>` : openLabel(p.open)}
       </div>
       ${p.waUrl ? `<a class="btn btn-wa btn-sm place-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener" data-contact="whatsapp" data-place="${esc(p.id)}">${waIcon} WhatsApp</a>` : ''}
     </article>`;
@@ -154,7 +154,9 @@
     const isAdmin = u && u.role === 'admin';
     /* el servidor arma el número sin el 15 (tel:+54 + 10 dígitos) */
     const tel = (p.telUrl || '').replace(/^tel:/, '');
+    const turnos = !!(p.booking && p.services && p.services.length && window.WKTurnos);
     const actions = [
+      turnos ? `<a class="btn btn-lime" href="#turnos" data-tn-go>${W.icon('clock', 17)} Pedir turno</a>` : '',
       p.waUrl ? `<a class="btn btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener" data-contact="whatsapp" data-place="${esc(p.id)}">${waIcon} WhatsApp</a>` : '',
       tel ? `<a class="btn btn-outline" href="tel:${esc(tel)}" data-contact="calls" data-place="${esc(p.id)}">${W.icon('phone', 17)} Llamar</a>` : '',
       p.mapsUrl ? `<a class="btn btn-outline" href="${esc(p.mapsUrl)}" target="_blank" rel="noopener" data-contact="maps" data-place="${esc(p.id)}">${W.icon('pin', 17)} Cómo llegar</a>` : '',
@@ -186,12 +188,28 @@
         </div>
       </div>
       ${unclaimed}
+      ${turnos ? window.WKTurnos.bookingBox(p) : ''}
       <div class="ficha-cols">
         <section class="ficha-block"><h2>Sobre ${esc(p.name)}</h2><div class="prose">${esc(p.description)}</div></section>
         <section class="ficha-block"><h2>Horario</h2>${hoursHtml(p.hours)}</section>
       </div>
-      ${p.waUrl || tel ? `<div class="ficha-sticky">${p.waUrl ? `<a class="btn btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener" data-contact="whatsapp" data-place="${esc(p.id)}">${waIcon} WhatsApp</a>` : ''}${tel ? `<a class="btn btn-outline" href="tel:${esc(tel)}" data-contact="calls" data-place="${esc(p.id)}">${W.icon('phone', 17)} Llamar</a>` : ''}</div>` : ''}`;
+      ${turnos ? `<div class="ficha-sticky"><a class="btn btn-lime" href="#turnos" data-tn-go>${W.icon('clock', 17)} Pedir turno</a>${p.waUrl ? `<a class="btn btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener" data-contact="whatsapp" data-place="${esc(p.id)}">${waIcon} WhatsApp</a>` : ''}</div>`
+        : p.waUrl || tel ? `<div class="ficha-sticky">${p.waUrl ? `<a class="btn btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener" data-contact="whatsapp" data-place="${esc(p.id)}">${waIcon} WhatsApp</a>` : ''}${tel ? `<a class="btn btn-outline" href="tel:${esc(tel)}" data-contact="calls" data-place="${esc(p.id)}">${W.icon('phone', 17)} Llamar</a>` : ''}</div>` : ''}`;
     W.setupFlyerRail($('.ficha-media', root));
+    if (turnos) {
+      window.WKTurnos.initBooking(root, p);
+      root.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-tn-go]')) return;
+        e.preventDefault();
+        $('#turnos', root).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      /* en el celular, la barra de abajo se corre mientras se está pidiendo el turno (no tapa el botón) */
+      const sticky = $('.ficha-sticky', root);
+      if (sticky && 'IntersectionObserver' in window) {
+        new IntersectionObserver(([en]) => sticky.classList.toggle('is-away', en.isIntersecting), { threshold: 0.15 }).observe($('#turnos', root));
+      }
+      if (location.hash === '#turnos') setTimeout(() => { const t = $('#turnos', root); if (t) t.scrollIntoView({ block: 'start' }); }, 60);
+    }
     $('[data-share]', root).addEventListener('click', async () => {
       const url = location.href.split('?')[0];
       const text = `${p.name} · ${p.category} en ${p.localities[0]} · WorkUco`;
@@ -471,6 +489,7 @@
             ${p.status === 'rejected' && p.rejectReason ? `<p class="reject-note">${esc(p.rejectReason)}</p>` : ''}
             <p class="my-place-stats"><strong>Esta semana:</strong> ${p.stats.week.views} vistas · ${p.stats.week.contacts} contactos <span>·</span> <strong>Este mes:</strong> ${p.stats.month.views} vistas · ${p.stats.month.contacts} contactos</p>
             <div class="my-place-actions">
+              ${window.WKTurnos ? `<button class="btn ${p.bookingSettings && p.bookingSettings.enabled ? 'btn-primary' : 'btn-outline'} btn-sm" type="button" data-place-turnos="${esc(p.id)}">${W.icon('clock', 15)} Turnos${p.turnosPending ? ` <span class="tn-count">${p.turnosPending}</span>` : ''}</button>` : ''}
               <button class="btn btn-outline btn-sm" type="button" data-place-edit="${esc(p.id)}">${W.icon('edit', 15)} Editar</button>
               <a class="btn btn-ghost btn-sm" href="/guia/${esc(p.slug)}">${W.icon('eye', 15)} Ver</a>
               <button class="btn btn-ghost btn-sm btn-danger-text" type="button" data-place-del="${esc(p.id)}">${armed === p.id ? 'Tocá de nuevo para borrarla' : 'Borrar'}</button>
@@ -483,6 +502,12 @@
     root.addEventListener('click', async (e) => {
       if (e.target.closest('[data-place-new]')) {
         placeEditor(root, { mode: 'owner', onSaved: () => list(), onCancel: () => list() });
+        return;
+      }
+      const tu = e.target.closest('[data-place-turnos]');
+      if (tu) {
+        const place = (root._places || []).find((x) => x.id === tu.dataset.placeTurnos);
+        if (place) window.WKTurnos.manager(root, place, { onBack: () => list() });
         return;
       }
       const ed = e.target.closest('[data-place-edit]');
@@ -499,6 +524,10 @@
       }
     });
     await list();
+    /* link directo desde el aviso de turno nuevo: ?turnos=<ficha> */
+    const want = new URLSearchParams(location.search).get('turnos');
+    const target = want && (root._places || []).find((x) => x.id === want);
+    if (target && window.WKTurnos) { await window.WKTurnos.manager(root, target, { onBack: () => list() }); setTimeout(() => root.scrollIntoView({ block: 'start' }), 50); }
   }
 
   /* Pestaña "Guía" del admin */
