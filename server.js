@@ -851,7 +851,7 @@ function cvOrderOut(o) {
 async function cvGenerate(order, cand, { inputs, request, job = null }) {
   const extracted = (order.analysis && order.analysis.extracted) || {};
   const answers = order.answers.filter((a) => a.a);
-  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job }), {
+  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job, names: [cand.name] }), {
     order, kind: order.status === 'pagado' ? 'ajuste' : 'version', maxTokens: 3500, fake: () => cvpro.fakeCv(extracted, { answers }) });
   /* el aviso NO entra en lo permitido: lo que pide el aviso no es algo que la persona hizo */
   const corpus = cvpro.allowedCorpus(order.sourceText, extracted, inputs, answers, cvProfileOf(cand));

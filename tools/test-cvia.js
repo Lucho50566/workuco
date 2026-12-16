@@ -66,6 +66,10 @@ check('el texto no puede cerrar el bloque de datos', (inj.user.match(/<<<FIN>>>/
 check('pedido en json, sin datos sensibles, sin inventar', /json/.test(inj.system) && /DNI/.test(inj.system) && /No inventes/.test(inj.system));
 const gp = cvpro.generatePrompt({ extracted: {}, answers: [{ q: '¿Carnet?', a: 'B1' }], job: { title: 'Administrativa', requirements: 'Excel' } });
 check('la generación lleva respuestas y aviso', gp.user.includes('B1') && gp.user.includes('Administrativa') && /sin inventar/.test(gp.user));
+const gpr = cvpro.generatePrompt({ answers: [{ q: '¿Referencias?', a: 'Juan Pérez, 2622 15-444333, juan@mail.com' }], request: 'Mi DNI es 30.123.456', names: ['Ana Paz'] });
+check('las respuestas y el pedido también salen sin teléfono, mail ni DNI', !/444333|juan@mail|30\.123\.456/.test(gpr.user), gpr.user.slice(-300));
+const lang = cvpro.normalizeCv({ languages: [{ name: 'Inglés', level: 'avanzado hace 2 años' }, { name: 'Francés', level: 'básico' }] }, cvpro.allowedCorpus('Inglés'));
+check('idiomas: sin números inventados en el nivel', lang.languages[0].level === '' && lang.languages.length === 2, JSON.stringify(lang.languages));
 
 console.log('— PDF propio (texto real, se vuelve a leer) —');
 const sample = {
