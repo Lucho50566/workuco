@@ -28,6 +28,7 @@ const { extractCv } = require('./lib/cvtext');
 const legal = require('./lib/legal');
 const seo = require('./lib/seo');
 const placesLib = require('./lib/places');
+const turnosLib = require('./lib/turnos');
 const servicesLib = require('./lib/services');
 const mp = require('./lib/mp');
 const cvpro = require('./lib/cvpro');
@@ -1187,11 +1188,15 @@ const mapsUrl = (p) => (p.address
   ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.address}, ${p.localities[0] || ''}, Mendoza`)}`
   : '');
 /* Lo que ve cualquiera en la lista */
+/* sólo toman turnos online las fichas publicadas que tienen dueño y los activaron */
+const bookable = (p) => !!(p && p.status === 'approved' && p.claimed && turnosLib.isOpen(p.booking));
 function placeSummary(p) {
+  const turnos = bookable(p);
   return {
     id: p.id, slug: p.slug, name: p.name, section: p.section, category: p.category, localities: p.localities,
     cover: p.photos[0] || null, coverThumb: thumbOf(p.photos[0]), featured: p.featured, claimed: p.claimed, homeService: p.homeService,
-    status: p.status, open: placesLib.openStatus(p.hours), waUrl: placesLib.waLink(p.whatsapp),
+    status: p.status, open: placesLib.openStatus(p.hours), booking: turnos,
+    waUrl: placesLib.waLink(p.whatsapp, placesLib.waText(p, { booking: turnos })),
     telUrl: ((n) => (n && n.length === 10 ? `tel:+54${n}` : ''))(normPhone(p.phone || p.whatsapp)),
   };
 }
@@ -1201,15 +1206,221 @@ function placeDetail(p, { owner = false } = {}) {
     ...placeSummary(p), description: p.description, address: p.address, whatsapp: p.whatsapp, phone: p.phone,
     instagram: p.instagram, website: p.website, hours: p.hours, photos: p.photos, mapsUrl: mapsUrl(p),
     imported: p.imported, updatedAt: p.updatedAt,
+    services: bookingServices(p),
   };
   if (owner) {
     Object.assign(out, {
+      bookingSettings: p.booking || turnosLib.defaultSettings(p.hours), canBook: !!p.claimed, turnosPending: store.pendingBookings(p.id, turnosLib.todayAR()),
       rejectReason: p.rejectReason, featuredUntil: p.featuredUntil,
       ownerType: p.ownerType, consentBy: p.consentBy, consentAt: p.consentAt, stats: store.placeStats(p.id),
     });
   }
   return out;
 }
+function bookingServices(p) {
+  return bookable(p) ? p.booking.services.map((x) => ({ id: x.id, name: x.name, minutes: x.minutes, price: x.price })) : [];
+}
+
+/* ---------- turnos ---------- */
+const turnoHash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const turnoUrl = (req, token) => `${placeOrigin(req)}/turno/${token}`;
+const agendaLink = (p) => (p.ownerType === 'candidate' ? `/mi-perfil?tab=servicios&turnos=${p.id}` : `/panel?turnos=${p.id}#guia`);
+const TURNOS_PER_IP_HOUR = 5;
+const TURNOS_PER_PHONE = 2;
+const TURNOS_PER_PLACE_DAY = 60;
+const turnoIpSeen = new Map();
+function turnoIpCount(req) {
+  const k = throttleKey(req);
+  const list = (turnoIpSeen.get(k) || []).filter((t) => Date.now() - t < 3600e3);
+  turnoIpSeen.set(k, list);
+  if (turnoIpSeen.size > 20000) turnoIpSeen.clear();
+  return list;
+}
+/* lo que ve quien pidió el turno (sin el celular) */
+const turnoPublic = (b) => ({
+  id: b.id, serviceName: b.serviceName, minutes: b.minutes, price: b.price, day: b.day, time: turnosLib.toHHMM(b.startMin),
+  end: turnosLib.toHHMM(b.endMin), dateLabel: turnosLib.dateLabel(b.day), name: b.name, status: b.status,
+});
+/* lo que ve el negocio: con el celular y los mensajes de WhatsApp ya armados */
+function turnoOwner(b, p) {
+  return {
+    ...turnoPublic(b), phone: b.phone, note: b.note, source: b.source, startMin: b.startMin, endMin: b.endMin, createdAt: b.createdAt,
+    wa: b.phone ? {
+      confirm: turnosLib.waUrl(b.phone, turnosLib.confirmText(p.name, b)),
+      remind: turnosLib.waUrl(b.phone, turnosLib.reminderText(p.name, b)),
+      moved: turnosLib.waUrl(b.phone, turnosLib.movedText(p.name, b)),
+      cancel: turnosLib.waUrl(b.phone, turnosLib.cancelText(p.name, b)),
+      chat: turnosLib.waUrl(b.phone, `¡Hola ${turnosLib.firstName(b.name)}! `),
+    } : null,
+  };
+}
+const turnoError = (code) => ({
+  taken: 'Ese horario se acaba de ocupar. Elegí otro.',
+  outside: 'Ese horario no está disponible. Elegí otro.',
+  overlap: 'Ese horario se pisa con otro turno. Elegí otro.',
+}[code] || code);
+
+async function handleTurnosPublic(req, res, p, method) {
+  const m = p.match(/^\/api\/places\/([a-z0-9-]+)\/turnos$/);
+  if (m) {
+    const pl = store.placeBySlug(m[1]);
+    if (!bookable(pl)) return send(res, 404, { error: 'Este lugar no toma turnos online' });
+    const s = pl.booking;
+    if (method === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const svc = s.services.find((x) => x.id === q.get('service')) || s.services[0];
+      const today = turnosLib.todayAR();
+      const last = turnosLib.addDays(today, s.daysAhead - 1);
+      const busy = store.busyBetween(pl.id, today, last);
+      const days = [];
+      for (let i = 0; i < s.daysAhead; i++) {
+        const day = turnosLib.addDays(today, i);
+        days.push({ day, label: turnosLib.dateLabel(day), slots: turnosLib.freeSlots(s, day, svc.minutes, busy[day] || []) });
+      }
+      return send(res, 200, { service: svc.id, days });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req);
+      if (b.website) return send(res, 400, { error: 'No se pudo pedir el turno' });
+      const svc = s.services.find((x) => x.id === b.service);
+      if (!svc) return send(res, 400, { error: 'Elegí un servicio' });
+      const day = String(b.day || '');
+      const start = String(b.time || '');
+      if (!turnosLib.validDay(day) || !/^\d\d:\d\d$/.test(start)) return send(res, 400, { error: 'Elegí día y horario' });
+      const v = turnosLib.validateClient(b);
+      if (!v.ok) return send(res, 400, { error: 'Revisá tus datos', fields: v.errors });
+      const ipList = turnoIpCount(req);
+      if (ipList.length >= TURNOS_PER_IP_HOUR) return send(res, 429, { error: 'Pediste muchos turnos seguidos. Probá en un rato.' });
+      if (store.activeBookingsByPhone(pl.id, v.data.phone, turnosLib.todayAR()) >= TURNOS_PER_PHONE) {
+        return send(res, 409, { error: `Ya tenés ${TURNOS_PER_PHONE} turnos pedidos acá. Si querés cambiarlos, escribile al lugar.` });
+      }
+      if (store.onlineBookingsSince(pl.id, Date.now() - 86400e3) >= TURNOS_PER_PLACE_DAY) {
+        return send(res, 429, { error: 'Hoy no se pueden pedir más turnos online acá. Escribiles por WhatsApp.' });
+      }
+      const startMin = turnosLib.toMin(start);
+      const token = crypto.randomBytes(24).toString('hex');
+      const r = store.bookingLocked(pl.id, day, '',
+        (busy) => (turnosLib.slotAllowed(s, day, start, svc.minutes, busy) ? null : (turnosLib.overlaps(startMin, startMin + svc.minutes, busy) ? 'taken' : 'outside')),
+        () => store.insertBooking({
+          placeId: pl.id, serviceId: svc.id, serviceName: svc.name, minutes: svc.minutes, price: svc.price, day, startMin, endMin: startMin + svc.minutes,
+          name: v.data.name, phone: v.data.phone, note: v.data.note, status: 'nuevo', source: 'online', tokenHash: turnoHash(token),
+        }));
+      if (r.error) return send(res, 409, { error: turnoError(r.error), code: r.error });
+      ipList.push(Date.now());
+      /* lo que se ve en la pantalla bloqueada no lleva el nombre ni el celular de quien pidió */
+      notifyPlaceOwnerTurno(pl, 'Tenés un turno nuevo para confirmar', `${svc.name} · ${turnosLib.dateLabel(day)} a las ${start}`);
+      const url = turnoUrl(req, token);
+      return send(res, 201, { booking: turnoPublic(r.booking), token, url, calendar: turnosLib.calendarLinks(r.booking, pl, url),
+        place: { name: pl.name, waUrl: placesLib.waLink(pl.whatsapp, `¡Hola! Pedí un turno por WorkUco (workuco.com.ar) en ${pl.name}: ${svc.name}, el ${turnosLib.dateLabel(day)} a las ${start}. Quedo atento a la confirmación. ¡Gracias!`) } });
+    }
+    return send(res, 405, { error: 'Método no permitido' });
+  }
+  const t = p.match(/^\/api\/turnos\/([a-f0-9]{48})(\/cancel|\/ics)?$/);
+  if (t) {
+    const wait = throttled(req);
+    if (wait) return send(res, 429, { error: `Demasiados intentos. Probá en ${wait} s.` });
+    const b = store.bookingByToken(turnoHash(t[1]));
+    const pl = b && store.place(b.placeId);
+    if (!b || !pl) { loginFailed(req); return send(res, 404, { error: 'No encontramos ese turno' }); }
+    const url = turnoUrl(req, t[1]);
+    const future = turnosLib.instant(b.day, b.startMin) > Date.now();
+    if (!t[2] && method === 'GET') {
+      return send(res, 200, { booking: turnoPublic(b), canCancel: future && turnosLib.ACTIVE.includes(b.status), calendar: turnosLib.calendarLinks(b, pl, url),
+        place: { name: pl.name, slug: pl.slug, address: pl.address, localities: pl.localities, mapsUrl: mapsUrl(pl),
+          waUrl: placesLib.waLink(pl.whatsapp, `¡Hola! Te escribo por mi turno en ${pl.name} (lo pedí por WorkUco): ${b.serviceName}, el ${turnosLib.dateLabel(b.day)} a las ${turnosLib.toHHMM(b.startMin)}.`) } });
+    }
+    if (t[2] === '/ics' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="turno-workuco.ics"', 'Cache-Control': 'no-store' });
+      return res.end(turnosLib.calendarLinks(b, pl, url).ics);
+    }
+    if (t[2] === '/cancel' && method === 'POST') {
+      if (!turnosLib.ACTIVE.includes(b.status)) return send(res, 409, { error: 'Este turno ya no está activo' });
+      if (!future) return send(res, 409, { error: 'Este turno ya pasó' });
+      store.updateBooking(b.id, { status: 'cancelado' });
+      notifyPlaceOwnerTurno(pl, 'Se canceló un turno', `${b.serviceName} · ${turnosLib.dateLabel(b.day)} a las ${turnosLib.toHHMM(b.startMin)}`);
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 405, { error: 'Método no permitido' });
+  }
+  return false;
+}
+function notifyPlaceOwnerTurno(p, title, body) {
+  if (p && p.ownerType && p.ownerId) tryNotify(p.ownerType, p.ownerId, { kind: 'guia', title, body, link: agendaLink(p) });
+}
+
+/* agenda y configuración del negocio: /api/my/places/:id/turnos[/:turnoId] */
+async function handleTurnosOwner(req, res, p, method, q, pl) {
+  const sub = p.match(/^\/api\/my\/places\/[a-z0-9]+\/turnos(?:\/([a-z0-9]+))?$/);
+  if (!sub) return send(res, 404, { error: 'No encontrado' });
+  if (!sub[1] && method === 'GET') {
+    const from = turnosLib.validDay(q.get('from')) ? q.get('from') : turnosLib.todayAR();
+    const days = Math.max(1, Math.min(31, Number(q.get('days')) || 7));
+    const list = store.bookingsOf(pl.id, from, turnosLib.addDays(from, days - 1));
+    const upcoming = store.bookingsOf(pl.id, turnosLib.todayAR(), turnosLib.addDays(turnosLib.todayAR(), 60)).filter((b) => b.status === 'nuevo').length;
+    return send(res, 200, {
+      settings: pl.booking || turnosLib.defaultSettings(pl.hours), active: bookable(pl), canBook: pl.claimed, status: pl.status,
+      today: turnosLib.todayAR(), from, days, pending: upcoming, bookings: list.map((b) => turnoOwner(b, pl)),
+    });
+  }
+  if (!sub[1] && method === 'PUT') {
+    const b = await readBody(req);
+    const v = turnosLib.normalizeSettings(b);
+    if (!v.ok) return send(res, 400, { error: Object.values(v.errors)[0], fields: v.errors });
+    const saved = store.setPlaceBooking(pl.id, v.data);
+    return send(res, 200, { settings: saved.booking, active: bookable(saved), message: v.data.enabled ? 'Listo: ya te pueden pedir turnos.' : 'Guardado. Los turnos online están apagados.' });
+  }
+  if (!sub[1] && method === 'POST') {
+    /* turno cargado a mano (llegó por teléfono o en persona) */
+    const b = await readBody(req);
+    const s = pl.booking || turnosLib.defaultSettings(pl.hours);
+    const svc = (s.services || []).find((x) => x.id === b.service);
+    const minutes = svc ? svc.minutes : Math.round(Number(b.minutes));
+    const serviceName = svc ? svc.name : clean(b.serviceName, 60) || 'Turno';
+    const day = String(b.day || '');
+    const start = String(b.time || '');
+    if (!turnosLib.validDay(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) return send(res, 400, { error: 'Elegí día y hora' });
+    if (!(minutes >= 5 && minutes <= 600)) return send(res, 400, { error: 'Elegí el servicio o la duración' });
+    const startMin = turnosLib.toMin(start);
+    if (startMin + minutes > 24 * 60) return send(res, 400, { error: 'El turno tiene que terminar el mismo día' });
+    const name = clean(b.name, 60);
+    if (name.length < 2) return send(res, 400, { error: 'Poné el nombre de la persona', fields: { name: 'Poné el nombre' } });
+    const phone = normPhone(b.phone || '');
+    if (b.phone && phone.length !== 10) return send(res, 400, { error: 'Revisá el celular (con característica)', fields: { phone: 'Revisá el celular' } });
+    const r = store.bookingLocked(pl.id, day, '', (busy) => (turnosLib.overlaps(startMin, startMin + minutes, busy) ? 'overlap' : null),
+      () => store.insertBooking({ placeId: pl.id, serviceId: svc ? svc.id : '', serviceName, minutes, price: svc ? svc.price : 0, day, startMin,
+        endMin: startMin + minutes, name, phone, note: clean(b.note, 200), status: 'confirmado', source: 'manual' }));
+    if (r.error) return send(res, 409, { error: turnoError(r.error), code: r.error });
+    return send(res, 201, { booking: turnoOwner(r.booking, pl) });
+  }
+  const cur = sub[1] ? store.booking(sub[1]) : null;
+  if (!cur || cur.placeId !== pl.id) return send(res, 404, { error: 'Turno no encontrado' });
+  if (method === 'PATCH') {
+    const b = await readBody(req);
+    if (b.day !== undefined || b.time !== undefined) {
+      const day = String(b.day || cur.day);
+      const start = String(b.time || '');
+      if (!turnosLib.validDay(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) return send(res, 400, { error: 'Elegí día y hora' });
+      const startMin = turnosLib.toMin(start);
+      if (startMin + cur.minutes > 24 * 60) return send(res, 400, { error: 'El turno tiene que terminar el mismo día' });
+      const status = turnosLib.ACTIVE.includes(cur.status) ? cur.status : 'confirmado';
+      const r = store.bookingLocked(pl.id, day, cur.id, (busy) => (turnosLib.overlaps(startMin, startMin + cur.minutes, busy) ? 'overlap' : null),
+        () => store.updateBooking(cur.id, { day, startMin, endMin: startMin + cur.minutes, status }));
+      if (r.error) return send(res, 409, { error: turnoError(r.error), code: r.error });
+      return send(res, 200, { booking: turnoOwner(r.booking, pl) });
+    }
+    if (!turnosLib.STATUSES.includes(b.status)) return send(res, 400, { error: 'Estado inválido' });
+    if (turnosLib.ACTIVE.includes(b.status) && !turnosLib.ACTIVE.includes(cur.status)) {
+      /* volver a activar un turno cancelado: sólo si el horario sigue libre */
+      const r = store.bookingLocked(pl.id, cur.day, cur.id, (busy) => (turnosLib.overlaps(cur.startMin, cur.endMin, busy) ? 'overlap' : null),
+        () => store.updateBooking(cur.id, { status: b.status }));
+      if (r.error) return send(res, 409, { error: turnoError(r.error), code: r.error });
+      return send(res, 200, { booking: turnoOwner(r.booking, pl) });
+    }
+    return send(res, 200, { booking: turnoOwner(store.updateBooking(cur.id, { status: b.status }), pl) });
+  }
+  return send(res, 405, { error: 'Método no permitido' });
+}
+
 /* sólo para el admin: quién cargó la ficha (persona o empresa) */
 function placeOwnerInfo(p) {
   if (!p.ownerType || !p.ownerId) return null;
@@ -1253,6 +1464,8 @@ const ownerOf = (me) => (me && me.role === 'candidate' ? ['candidate', me.candid
 
 /* Devuelve false si la ruta no es de la guía. */
 async function handlePlacesApi(req, res, p, method, q, me) {
+  const turnosHandled = await handleTurnosPublic(req, res, p, method);
+  if (turnosHandled !== false) return turnosHandled;
   /* ---- públicas ---- */
   if (p === '/api/places' && method === 'GET') {
     const section = Object.prototype.hasOwnProperty.call(placesLib.SECTIONS, q.get('section')) ? q.get('section') : '';
@@ -1309,6 +1522,12 @@ async function handlePlacesApi(req, res, p, method, q, me) {
       const pl = store.insertPlace({ ...v.data, photoFiles: ph.files, status: 'pending', ownerType: o[0], ownerId: o[1] });
       notifyAdmin('Ficha nueva para revisar en la Guía', pl.name, '/admin');
       return send(res, 201, { place: placeDetail(pl, { owner: true }), message: 'Tu ficha quedó en revisión. Te avisamos cuando esté publicada.' });
+    }
+    const tm = p.match(/^\/api\/my\/places\/([a-z0-9]+)\/turnos(?:\/[a-z0-9]+)?$/);
+    if (tm) {
+      const pl = store.place(tm[1]);
+      if (!pl || pl.ownerType !== o[0] || pl.ownerId !== o[1]) return send(res, 404, { error: 'Ficha no encontrada' });
+      return handleTurnosOwner(req, res, p, method, q, pl);
     }
     const mine = p.match(/^\/api\/my\/places\/([a-z0-9]+)$/);
     const cur = mine ? store.place(mine[1]) : null;
@@ -3994,6 +4213,9 @@ const server = http.createServer(async (req, res) => {
       const origin = originOf(req);
       const head = seo.placeMeta(pl, origin, { noindex: !indexable }) + (indexable && !DEMO ? `\n  ${seo.localBusinessLd(pl, origin)}` : '');
       return renderPage(res, 'ficha.html', { req, active: '/guia', title: `${seo.placeTitle(pl)} · WorkUco`, head });
+    }
+    if (/^\/turno\/[a-f0-9]{48}$/.test(url.pathname) && req.method === 'GET') {
+      return renderPage(res, 'turno.html', { req, active: '/guia', title: 'Tu turno · WorkUco', noindex: true });
     }
     if (/^\/reclamar-ficha\/[a-f0-9]{48}$/.test(url.pathname) && req.method === 'GET') {
       return renderPage(res, 'reclamar-ficha.html', { req, title: 'Tu ficha en la Guía del Valle · WorkUco', noindex: true });

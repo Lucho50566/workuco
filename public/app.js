@@ -2802,6 +2802,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       case 'guide': await window.WKGuia.initGuia(); break;
       case 'place': await window.WKGuia.initPlace(); break;
       case 'claim-place': await window.WKGuia.initClaimPlace(); break;
+      case 'turno': await window.WKTurnos.initTurno(); break;
       case 'reset': initReset(); break;
       default: break;
     }

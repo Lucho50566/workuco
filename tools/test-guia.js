@@ -89,7 +89,7 @@ async function main() {
     check('el resumen trae portada, rubro y estado', enLista && enLista.cover && enLista.category === 'Gasista' && enLista.open.state === 'always');
     check('al dueño le llega la novedad', JSON.stringify((await tito.get('/api/notifications')).data).includes('Gas Don Tito'));
     const det = await pub.get(`/api/places/${slug}`);
-    check('detalle con WhatsApp listo', det.data.place.waUrl === 'https://wa.me/5492622555123');
+    check('detalle con WhatsApp listo y mensaje de WorkUco', det.data.place.waUrl.startsWith('https://wa.me/5492622555123?text=') && decodeURIComponent(det.data.place.waUrl).includes('WorkUco'));
     check('detalle con link para llegar', /google\.com\/maps\/search/.test(det.data.place.mapsUrl));
 
     console.log('— Cambios después de aprobada —');
@@ -123,7 +123,7 @@ async function main() {
     await admin.patch(`/api/admin/places/${cel.data.place.id}`, { status: 'approved' });
     const celD = (await pub.get(`/api/places/${cel.data.place.slug}`)).data.place;
     check('número con 15: "Llamar" marca sin el 15', celD.telUrl === 'tel:+542622777888', celD.telUrl);
-    check('número con 15: WhatsApp también', celD.waUrl === 'https://wa.me/5492622777888', celD.waUrl);
+    check('número con 15: WhatsApp también', celD.waUrl.startsWith('https://wa.me/5492622777888?text='), celD.waUrl);
 
     console.log('— Contactos —');
     await pub.post(`/api/places/${id}/contact`, { kind: 'whatsapp' });
