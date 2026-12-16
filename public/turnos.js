@@ -103,7 +103,7 @@
         <div class="tn-done-icon">${W.icon('check', 30)}</div>
         <h3>¡Listo, ${esc(b.name.split(' ')[0])}! Tu turno quedó pedido</h3>
         <p class="tn-done-when"><strong>${esc(b.serviceName)}</strong><br>${esc(longDay(b.day))} a las ${esc(b.time)}</p>
-        <p class="soft-text">${esc(p.name)} ya recibió el aviso y te va a confirmar por WhatsApp. El horario queda reservado para vos.</p>
+        <p class="soft-text">${esc(p.name)} ya recibió el aviso y te va a confirmar el turno. Mientras tanto, el horario queda reservado para vos.</p>
         <div class="tn-done-actions">
           <a class="btn btn-outline" href="${esc(r.calendar.google)}" target="_blank" rel="noopener">${W.icon('clock', 16)} Agregar a Google Calendar</a>
           <a class="btn btn-outline" href="/api/turnos/${esc(r.token)}/ics" download="turno-workuco.ics">${W.icon('file', 16)} Agregar al calendario del celu</a>
@@ -170,7 +170,7 @@
     let armed = false;
     const render = () => {
       const b = d.booking; const p = d.place;
-      const txt = { nuevo: 'Pedido: el lugar te lo va a confirmar por WhatsApp.', confirmado: '¡Confirmado! Te esperan.', cancelado: 'Este turno está cancelado.', no_vino: 'Este turno figura como "no vino".' }[b.status];
+      const txt = { nuevo: 'Pedido: el lugar te lo va a confirmar.', confirmado: '¡Confirmado! Te esperan.', cancelado: 'Este turno está cancelado.', no_vino: 'Este turno figura como "no vino".' }[b.status];
       root.innerHTML = `<article class="card tn-ticket">
         <p class="tn-ticket-kicker">Tu turno en</p>
         <h1>${esc(p.name)}</h1>
