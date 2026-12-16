@@ -126,7 +126,7 @@ async function main() {
 
     console.log('— Meta y permisos —');
     let meta = (await pub.get('/api/meta')).data.cvPro;
-    check('meta: activo, precio 5000 y sin cobro hasta que el admin lo activa', meta.enabled === true && meta.price === 5000 && meta.canPay === false, JSON.stringify(meta));
+    check('meta: activo, precio 2000 y sin cobro hasta que el admin lo activa', meta.enabled === true && meta.price === 2000 && meta.canPay === false, JSON.stringify(meta));
     check('sin sesión: 401', (await pub.post('/api/cvpro/analyze', { source: 'perfil', consent: true })).status === 401);
     check('una empresa: 401', (await emp.post('/api/cvpro/analyze', { source: 'perfil', consent: true })).status === 401);
     check('sin aceptar el uso de IA: 400', (await ana.post('/api/cvpro/analyze', { source: 'perfil' })).status === 400);
@@ -144,12 +144,12 @@ async function main() {
     const order = an.data.order || {};
     check('analiza el PDF: 201 con 15 controles y puntaje', an.status === 201 && order.analysis && order.analysis.checks.length === 15 && typeof order.analysis.score === 'number', JSON.stringify(an.data).slice(0, 300));
     check('la orden no expone el texto original', !('sourceText' in order) && !an.text.includes('riego por goteo'));
-    check('estado "analizado" y precio guardado', order.status === 'analizado' && order.price === 5000);
+    check('estado "analizado" y precio guardado', order.status === 'analizado' && order.price === 2000);
 
     console.log('— Versiones y vista previa —');
     const g1 = await ana.post(`/api/cvpro/${order.id}/generate`, { inputs: { idiomas: 'Inglés básico' } });
     const cv1 = g1.data.order && g1.data.order.cv;
-    check('genera un CV con diseño de la lista', g1.status === 200 && cv1 && ['clasico', 'moderno', 'campo', 'servicio', 'creativo', 'primer-empleo'].includes(cv1.design), JSON.stringify(g1.data).slice(0, 300));
+    check('genera un CV con diseño de la lista', g1.status === 200 && cv1 && ['clasico', 'moderno'].includes(cv1.design), JSON.stringify(g1.data).slice(0, 300));
     check('la vista previa viene recortada', cv1 && cv1.locked === true && g1.data.order.status === 'generado');
     check('no trae empresas inventadas', cv1 && cv1.experience.every((x) => /Nogales|Altamira/.test(x.company)));
     check('la segunda experiencia no trae sus tareas completas', cv1 && (cv1.experience[1] ? cv1.experience[1].bullets.length <= 2 : true));
@@ -158,8 +158,8 @@ async function main() {
     check('versión 2: ok', (await ana.post(`/api/cvpro/${order.id}/generate`, { request: 'más corto' })).status === 200);
     check('versión 3: ok', (await ana.post(`/api/cvpro/${order.id}/generate`, {})).status === 200);
     check('versión 4 antes de pagar: 400', (await ana.post(`/api/cvpro/${order.id}/generate`, {})).status === 400);
-    const st = await ana.patch(`/api/cvpro/${order.id}/style`, { design: 'servicio', accent: 'malbec' });
-    check('cambiar diseño y color', st.status === 200 && st.data.order.cv.design === 'servicio' && st.data.order.cv.accent === 'malbec');
+    const st = await ana.patch(`/api/cvpro/${order.id}/style`, { design: 'clasico', accent: 'malbec' });
+    check('cambiar diseño y color', st.status === 200 && st.data.order.cv.design === 'clasico' && st.data.order.cv.accent === 'malbec');
     check('diseño inválido: 400', (await ana.patch(`/api/cvpro/${order.id}/style`, { design: 'hackeo' })).status === 400);
     check('reescribir antes de pagar: 400', (await ana.post(`/api/cvpro/${order.id}/rewrite`, { request: 'x' })).status === 400);
     check('lista "Mis CV"', (await ana.get('/api/cvpro')).data.orders.some((o) => o.id === order.id));
@@ -169,7 +169,7 @@ async function main() {
     check('una persona no cambia el precio', (await ana.put('/api/admin/payments/settings', { sellCv: true, cvPrice: 1 })).status === 401);
     check('precio inválido: 400', (await admin.put('/api/admin/payments/settings', { sellCv: true, cvPrice: 50 })).status === 400);
     const s1 = await admin.put('/api/admin/payments/settings', { sellCv: true });
-    check('activar la venta sin tocar otros ajustes', s1.status === 200 && s1.data.settings.sellCv === true && s1.data.settings.cvPrice === 5000, JSON.stringify(s1.data));
+    check('activar la venta sin tocar otros ajustes', s1.status === 200 && s1.data.settings.sellCv === true && s1.data.settings.cvPrice === 2000, JSON.stringify(s1.data));
     meta = (await pub.get('/api/meta')).data.cvPro;
     check('meta: ahora se puede pagar', meta.canPay === true);
 
@@ -177,9 +177,9 @@ async function main() {
     const co = await ana.post(`/api/cvpro/${order.id}/checkout`);
     const pref = mp.prefs[0] && mp.prefs[0].body;
     check('devuelve el link de Mercado Pago', co.status === 200 && /^https:\/\/mp\.test/.test(co.data.url || ''), JSON.stringify(co.data));
-    check('cobra 5000 y vuelve al CV', pref && pref.items[0].unit_price === 5000 && pref.back_urls.success === `https://workuco.com.ar/cv-pro/${order.id}?pago=ok`, JSON.stringify(pref && pref.back_urls));
+    check('cobra 2000 y vuelve al CV', pref && pref.items[0].unit_price === 2000 && pref.back_urls.success === `https://workuco.com.ar/cv-pro/${order.id}?pago=ok`, JSON.stringify(pref && pref.back_urls));
     const featBefore = (await emp.get('/api/company/jobs')).data.jobs.map((j) => `${j.id}:${j.featured}`).join();
-    mp.payments.set('7001', { id: 7001, status: 'approved', external_reference: pref.external_reference, transaction_amount: 5000, currency_id: 'ARS' });
+    mp.payments.set('7001', { id: 7001, status: 'approved', external_reference: pref.external_reference, transaction_amount: 2000, currency_id: 'ARS' });
     await pub.hook('/api/mp/webhook?type=payment&data.id=7001', { type: 'payment', data: { id: '7001' } }, '7001');
     await sleep(300);
     const paid = (await ana.get(`/api/cvpro/${order.id}`)).data.order;
@@ -193,13 +193,12 @@ async function main() {
     const notis = (await ana.get('/api/notifications')).data.items || [];
     check('la persona recibe el aviso', notis.some((n) => /CV/.test(n.title)), JSON.stringify(notis.slice(0, 2)));
     const lista = (await admin.get('/api/admin/payments')).data;
-    check('el admin ve el pago como CV Pro', lista.payments.some((x) => x.kind === 'cv' && x.amount === 5000 && x.status === 'approved'));
+    check('el admin ve el pago como CV Pro', lista.payments.some((x) => x.kind === 'cv' && x.amount === 2000 && x.status === 'approved'));
 
     console.log('— Después de pagar —');
     const rw = await ana.post(`/api/cvpro/${order.id}/rewrite`, { request: 'orientalo a gastronomía' });
-    check('reescribir: 3 → 2', rw.status === 200 && rw.data.order.rewritesLeft === 2 && !rw.data.order.cv.locked, JSON.stringify(rw.data).slice(0, 200));
-    await ana.post(`/api/cvpro/${order.id}/rewrite`, {});
-    await ana.post(`/api/cvpro/${order.id}/rewrite`, {});
+    check('ajustar con IA: 5 → 4', rw.status === 200 && rw.data.order.rewritesLeft === 4 && !rw.data.order.cv.locked, JSON.stringify(rw.data).slice(0, 200));
+    for (let i = 0; i < 4; i++) await ana.post(`/api/cvpro/${order.id}/rewrite`, {});
     check('sin reescrituras: 400', (await ana.post(`/api/cvpro/${order.id}/rewrite`, {})).status === 400);
 
     console.log('— Vuelta desde Mercado Pago —');

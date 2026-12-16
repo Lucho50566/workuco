@@ -1440,9 +1440,9 @@
           <span class="pay-input"><span>$</span><input class="input" type="number" min="0" step="100" inputmode="numeric" data-price="${n}" value="${d.settings.prices[n] || ''}" placeholder="Sin vender"></span></label>`).join('')}</div>
         <div class="pay-cv">
           <label class="switch-row"><input type="checkbox" id="pay-sellcv" ${d.settings.sellCv ? 'checked' : ''}><span class="switch" aria-hidden="true"></span>
-            <span><strong>Vender CV Pro</strong><small>${d.cvPro && d.cvPro.ai ? 'Las personas pagan el CV hecho con IA. El análisis y la vista previa siempre son gratis.' : 'Falta la IA del servidor (<code>WORKUCO_IMPORT_AI_PROVIDER</code> y <code>_KEY</code>): sin ella el CV Pro no se ofrece.'}</small></span></label>
+            <span><strong>Vender CV Pro</strong><small>${d.cvPro && d.cvPro.ai ? `Las personas pagan el CV hecho con IA. El análisis, las preguntas y la vista previa siempre son gratis.${d.cvPro.usage ? ` IA del CV${d.cvPro.own ? '' : ' (la del importador)'}: hoy ${d.cvPro.usage.calls} pedidos, US$ ${d.cvPro.usage.cost.toFixed(3)}; últimos 30 días ${d.cvPro.usage.calls30} pedidos, US$ ${d.cvPro.usage.cost30.toFixed(2)}.` : ''}` : 'Falta la IA del servidor (<code>WORKUCO_CV_AI_PROVIDER</code> y <code>_KEY</code>, o la del importador): sin ella el CV Pro no se ofrece.'}</small></span></label>
           <label class="field"><span>Precio del CV Pro</span>
-            <span class="pay-input"><span>$</span><input class="input" type="number" min="100" step="100" inputmode="numeric" id="pay-cvprice" value="${d.settings.cvPrice || 5000}"></span></label>
+            <span class="pay-input"><span>$</span><input class="input" type="number" min="100" step="100" inputmode="numeric" id="pay-cvprice" value="${d.settings.cvPrice || 2000}"></span></label>
         </div>
         <div class="pay-cv">
           <label class="switch-row"><input type="checkbox" id="pay-sellcosecha" ${d.settings.sellCosecha ? 'checked' : ''}><span class="switch" aria-hidden="true"></span>

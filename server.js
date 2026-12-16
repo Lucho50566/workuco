@@ -31,6 +31,7 @@ const placesLib = require('./lib/places');
 const servicesLib = require('./lib/services');
 const mp = require('./lib/mp');
 const cvpro = require('./lib/cvpro');
+const { cvPdf } = require('./lib/cvpdf');
 const { createMailer, emailHtml, emailText } = require('./lib/mail');
 const pushLib = require('./lib/push');
 const bills = require('./lib/bills');
@@ -641,12 +642,37 @@ function sendJobPush(j, { paid = false } = {}) {
 let mpAccountCache = null;
 const MP_TEST_AMOUNT = 100;
 
-/* ---------- CV Pro ---------- */
-const CV_PRICE_DEFAULT = 5000;
-const CV_MAX_VERSIONS = 3; // antes de pagar (la primera incluida)
+/* ---------- CV Pro: CV con IA guiada (DeepSeek u otra IA del servidor) ----------
+   Qué incluye el pago y por qué: docs/superpowers/specs/2026-12-15-cv-ia-guiada-design.md */
+const CV_PRICE_DEFAULT = 2000;
+const CV_MAX_VERSIONS = 3; // vistas previas antes de pagar (la primera incluida)
 const CV_MAX_DAILY = 3; // análisis por día por cuenta
-/* la IA del CV Pro es la del servidor (la misma del importador) */
-const cvProAi = () => !!(IMPORT_FAKE || ai.importConfig());
+const CV_REWRITES = 5; // ajustes con IA incluidos en el pago
+const CV_MAX_CALLS = 1 + CV_MAX_VERSIONS + CV_REWRITES + 3; // llamadas a la IA por orden (con margen por errores)
+const cvNum = (k, d) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d; };
+/* precios de la IA en US$ por millón de tokens (sólo para estimar y topar el gasto): DeepSeek deepseek-flash, horario pico */
+const CV_PRICE_IN = () => cvNum('WORKUCO_CV_AI_PRICE_IN', 0.30);
+const CV_PRICE_CACHED = () => cvNum('WORKUCO_CV_AI_PRICE_CACHED', 0.006);
+const CV_PRICE_OUT = () => cvNum('WORKUCO_CV_AI_PRICE_OUT', 1.20);
+const CV_MAX_USD_ORDER = () => cvNum('WORKUCO_CV_AI_MAX_USD_ORDER', 0.05);
+const CV_DAILY_MAX = () => cvNum('WORKUCO_CV_AI_DAILY_MAX', 400);
+/** IA del CV: WORKUCO_CV_AI_* (p. ej. DeepSeek); si no está, la del importador. La clave sólo vive en el servidor. */
+function cvAiConfig() {
+  const own = ai.importConfig(process.env, 'WORKUCO_CV_AI');
+  const c = own || ai.importConfig();
+  if (!c) return null;
+  /* DeepSeek "piensa" por defecto: más lento y caro; para un CV no hace falta */
+  const noThinking = process.env.WORKUCO_CV_AI_THINKING !== 'on' && /deepseek/i.test(`${c.baseUrl} ${c.model}`);
+  return { ...c, noThinking, own: !!own };
+}
+/** IA para leer fotos: la del CV si lee imágenes (WORKUCO_CV_AI_VISION=1); si no, la del importador (Claude/Gemini). */
+function cvVisionConfig() {
+  const c = cvAiConfig();
+  if (c && (!c.own || process.env.WORKUCO_CV_AI_VISION === '1')) return c;
+  return ai.importConfig() || null;
+}
+const cvProAi = () => !!(IMPORT_FAKE || cvAiConfig());
+const cvProVision = () => !!(IMPORT_FAKE || cvVisionConfig());
 function cvSettings() {
   return { cvPrice: Number(store.adminMeta('price_cv')) || CV_PRICE_DEFAULT, sellCv: store.adminMeta('sell_cv') === '1' };
 }
@@ -758,15 +784,52 @@ function recipientView(r, callout, companyName) {
 function cvProConfig() {
   const s = cvSettings();
   const enabled = cvProAi();
-  return { enabled, price: s.cvPrice, canPay: enabled && s.sellCv && mp.connected() && mp.isPublicHttps(PUBLIC_URL) };
+  return { enabled, price: s.cvPrice, canPay: enabled && s.sellCv && mp.connected() && mp.isPublicHttps(PUBLIC_URL),
+    vision: enabled && cvProVision(), versions: CV_MAX_VERSIONS, rewrites: CV_REWRITES };
 }
-/** Pide algo a la IA del servidor y devuelve el JSON (o la respuesta simulada en pruebas). */
-async function cvAi(prompt, { images = [], fake }) {
-  if (IMPORT_FAKE) return fake();
-  const cfg = ai.importConfig();
+function cvLimitError(msg) { const e = new Error(msg); e.status = 429; e.user = true; return e; }
+/**
+ * Pide algo a la IA del CV y devuelve el JSON (o la respuesta simulada en pruebas). Antes de llamar revisa los topes
+ * (diario global y por orden, en llamadas y en US$) y después anota tokens y costo. Una sola llamada, sin reintentos.
+ */
+async function cvAi(prompt, { images = [], fake, order = null, kind, maxTokens = 3000 }) {
+  if (store.cvAiToday().calls >= CV_DAILY_MAX()) throw cvLimitError('El servicio está muy pedido hoy. Probá mañana.');
+  if (order && (order.aiCalls >= CV_MAX_CALLS || order.aiCost >= CV_MAX_USD_ORDER())) {
+    throw cvLimitError('Este CV ya usó todos los pedidos a la IA que incluye. Podés editarlo a mano.');
+  }
+  const log = (ok, u = {}) => {
+    const tin = Number(u.in) || 0; const tout = Number(u.out) || 0; const cached = Math.min(tin, Number(u.cached) || 0);
+    const cost = ((tin - cached) * CV_PRICE_IN() + cached * CV_PRICE_CACHED() + tout * CV_PRICE_OUT()) / 1e6;
+    store.logCvAi({ orderId: order ? order.id : null, kind, ok, tokensIn: tin, tokensOut: tout, cost });
+    return cost;
+  };
+  if (IMPORT_FAKE) {
+    const out = fake();
+    /* tokens aproximados del pedido simulado (4 caracteres ≈ 1 token), para probar los topes */
+    const cost = log(true, { in: Math.ceil((prompt.system.length + prompt.user.length) / 4), out: Math.ceil(JSON.stringify(out).length / 4) });
+    return Object.defineProperty(out, '__cost', { value: cost, enumerable: false });
+  }
+  const cfg = images.length ? cvVisionConfig() : cvAiConfig();
   if (!cfg) { const e = new Error('El servicio no está disponible en este momento'); e.status = 503; throw e; }
-  const out = await ai.callProvider(cfg, { ...prompt, images, maxTokens: 4000 });
-  return ai.parseJson(out);
+  let out;
+  try { out = await ai.callProvider({ ...cfg, strictMax: true }, { ...prompt, images, maxTokens }); } catch (e) { log(false); throw e; }
+  const cost = log(true, out.__usage);
+  return Object.defineProperty(out, '__cost', { value: cost, enumerable: false });
+}
+/** Perfil que se manda a la IA: sin nombre, mail ni teléfono (el contacto lo pone el servidor). */
+function cvProfileForAi(c) {
+  const p = cvProfileOf(c);
+  return cvpro.redact(JSON.stringify({ localidad: p.locality, titular: p.headline, sobre: p.about, habilidades: p.skills,
+    experiencia: p.experience, estudios: p.education, disponibilidad: p.availability }), { names: [c.name] });
+}
+/** El nombre y el contacto del CV salen del perfil de la persona, nunca de la IA. */
+function cvWithContact(cv, c) {
+  return { ...cv, name: c.name || '', contact: { ...cv.contact, phone: c.phone || '', email: c.email || '', locality: c.locality || cv.contact.locality || '' } };
+}
+/** Aviso al que apunta el CV (sólo avisos publicados). */
+function cvJob(jobId) {
+  const j = jobId ? store.job(String(jobId)) : null;
+  return j && j.status === 'approved' ? j : null;
 }
 /** Lo que la persona dio (perfil), en texto: sirve para la IA y para el control anti-invención. */
 function cvProfileOf(c) {
@@ -777,15 +840,29 @@ function cvProfileOf(c) {
 }
 /** Lo que ve la persona: sin el texto original; antes de pagar, el CV recortado. */
 function cvOrderOut(o) {
-  const { sourceText, candidateId, ...rest } = o;
-  return { ...rest, cv: o.cv ? (o.status === 'pagado' ? o.cv : cvpro.previewCv(o.cv)) : null };
+  const { sourceText, candidateId, aiCost, aiCalls, ...rest } = o;
+  const j = o.jobId ? store.job(o.jobId) : null;
+  const answered = new Set(o.answers.map((a) => a.id));
+  return { ...rest, job: j ? { id: j.id, title: j.title, companyName: j.companyName || '' } : null,
+    pending: o.questions.filter((q) => !answered.has(q.id)),
+    cv: o.cv ? (o.status === 'pagado' ? o.cv : cvpro.previewCv(o.cv)) : null };
 }
-async function cvGenerate(order, cand, { inputs, request }) {
+/** Genera una versión: devuelve el CV validado (sin nada inventado) y las preguntas nuevas que hizo la IA. */
+async function cvGenerate(order, cand, { inputs, request, job = null }) {
   const extracted = (order.analysis && order.analysis.extracted) || {};
-  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, request }), { fake: () => cvpro.fakeCv(extracted) });
-  const corpus = cvpro.allowedCorpus(order.sourceText, extracted, inputs, cvProfileOf(cand));
-  return cvpro.normalizeCv(raw, corpus);
+  const answers = order.answers.filter((a) => a.a);
+  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job }), {
+    order, kind: order.status === 'pagado' ? 'ajuste' : 'version', maxTokens: 3500, fake: () => cvpro.fakeCv(extracted, { answers }) });
+  /* el aviso NO entra en lo permitido: lo que pide el aviso no es algo que la persona hizo */
+  const corpus = cvpro.allowedCorpus(order.sourceText, extracted, inputs, answers, cvProfileOf(cand));
+  const cv = cvWithContact(cvpro.normalizeCv(raw, corpus), cand);
+  const known = new Set(order.questions.map((q) => cvpro.norm(q.q)));
+  const fresh = cvpro.normalizeQuestions(raw.questions).filter((q) => !known.has(cvpro.norm(q.q)))
+    .map((q, i) => ({ ...q, id: `g${order.versions + 1}${i}-${q.id}` }));
+  return { cv, questions: [...order.questions, ...fresh].slice(-20) };
 }
+const cvFileName = (cv) => `CV ${String(cv.name || '').replace(/[^\p{L}\p{N} .-]+/gu, '').trim() || 'WorkUco'}.pdf`;
+const cvAccentHex = (cv) => (cvpro.ACCENTS.find((a) => a.id === cv.accent) || cvpro.ACCENTS[0]).hex;
 /**
  * Aplica un pago de Mercado Pago: lo consulta con nuestra clave (nunca se cree el aviso tal cual),
  * controla referencia, estado, moneda y monto, y lo aplica una sola vez según el tipo:
@@ -2281,12 +2358,17 @@ async function handleApi(req, res, url) {
     return send(res, 200, { job: updated, message: 'Los cambios quedaron pendientes de aprobación', warnings: legal.discriminationHints(updated.title, updated.description, updated.requirements, updated.responsibilities) });
   }
 
-  /* ---------- CV Pro (personas) ---------- */
+  /* ---------- CV Pro (personas): CV con IA guiada ---------- */
   if (p.startsWith('/api/cvpro')) {
     if (!me || me.role !== 'candidate') return send(res, 401, { error: 'Iniciá sesión con tu cuenta de persona' });
     const cand = store.candidate(me.candidate.id);
     if (!cand) return send(res, 401, { error: 'Iniciá sesión con tu cuenta de persona' });
     const conf = cvProConfig();
+    const aiFail = (res2, e, what) => {
+      console.warn(`CV Pro (${what}):`, e.message);
+      if (e.user) return send(res2, e.status, { error: e.message });
+      return send(res2, e.status === 503 ? 503 : 502, { error: `No pudimos ${what} en este momento. Probá de nuevo en un rato.` });
+    };
 
     if (p === '/api/cvpro' && method === 'GET') {
       return send(res, 200, { orders: store.cvOrdersOf(cand.id).map(cvOrderOut) });
@@ -2295,11 +2377,13 @@ async function handleApi(req, res, url) {
     if (p === '/api/cvpro/analyze' && method === 'POST') {
       if (!conf.enabled) return send(res, 503, { error: 'El servicio no está disponible en este momento' });
       const b = await readBody(req, 24 * 1024 * 1024);
-      if (b.consent !== true) return send(res, 400, { error: 'Para analizar tu CV tenés que aceptar que se procese con IA', fields: { consent: 'Obligatorio' } });
-      if (!['pdf', 'fotos', 'perfil'].includes(b.source)) return send(res, 400, { error: 'Elegí cómo cargar tu CV' });
+      if (b.consent !== true) return send(res, 400, { error: 'Para seguir tenés que aceptar que tu CV se procese con IA', fields: { consent: 'Obligatorio' } });
+      if (!['pdf', 'fotos', 'perfil', 'cero'].includes(b.source)) return send(res, 400, { error: 'Elegí cómo cargar tu CV' });
+      if (b.source === 'fotos' && !conf.vision) return send(res, 400, { error: 'Por ahora no podemos leer fotos: subí el PDF o armalo desde cero' });
       if (b.source === 'fotos' && (!Array.isArray(b.photos) || !b.photos.length || b.photos.length > 3)) return send(res, 400, { error: 'Subí entre 1 y 3 fotos de tu CV' });
-      if (store.countCvAnalysesToday(cand.id) >= CV_MAX_DAILY) return send(res, 429, { error: `Podés analizar hasta ${CV_MAX_DAILY} CV por día. Probá mañana.` });
-      const profile = cvProfileOf(cand);
+      if (store.countCvAnalysesToday(cand.id) >= CV_MAX_DAILY) return send(res, 429, { error: `Podés empezar hasta ${CV_MAX_DAILY} CV por día. Probá mañana.` });
+      const job = b.jobId ? cvJob(b.jobId) : null;
+      if (b.jobId && !job) return send(res, 404, { error: 'Ese aviso ya no está publicado' });
       let text = '';
       const images = [];
       if (b.source === 'pdf') {
@@ -2310,8 +2394,8 @@ async function handleApi(req, res, url) {
         fs.writeFileSync(tmp, buf);
         let r;
         try { r = extractCv(tmp); } finally { fs.rmSync(tmp, { force: true }); }
-        if (!r.ok) return send(res, 400, { error: 'No pudimos leer el texto de tu PDF (parece escaneado). Subí fotos de tu CV.' });
-        text = r.text.slice(0, 60000);
+        if (!r.ok) return send(res, 400, { error: `No pudimos leer el texto de tu PDF (parece escaneado). ${conf.vision ? 'Subí fotos de tu CV' : 'Armalo desde cero'}.` });
+        text = r.text;
       } else if (b.source === 'fotos') {
         for (const ph of b.photos) {
           const img = parseDataUrl(ph);
@@ -2319,21 +2403,29 @@ async function handleApi(req, res, url) {
           if (img.buf.length > 5 * 1024 * 1024) return send(res, 413, { error: 'Cada foto puede pesar hasta 5 MB' });
           images.push({ mime: img.mime, base64: img.buf.toString('base64') });
         }
+      } else if (b.source === 'cero') {
+        text = cvpro.scratchText(b.answers);
+        if (text.length < 20) return send(res, 400, { error: 'Contanos un poco más para poder armar tu CV' });
       } else {
-        text = [profile.headline, profile.about, profile.experience, profile.education, profile.skills.join(', '), profile.availability].filter(Boolean).join('\n');
+        const pr = cvProfileOf(cand);
+        text = [pr.headline, pr.about, pr.experience, pr.education, pr.skills.join(', '), pr.availability].filter(Boolean).join('\n');
       }
-      let analysis;
+      /* lo mínimo: sin nombre, mail, teléfono ni DNI, y recortado */
+      text = cvpro.redact(text, { names: [cand.name] }).slice(0, cvpro.MAX_TEXT);
+      let analysis; let raw;
       try {
-        const raw = await cvAi(cvpro.analyzePrompt({ text, profile }), { images, fake: () => cvpro.fakeAnalysis(text || `${profile.name}\n${profile.experience}`) });
+        raw = await cvAi(cvpro.analyzePrompt({ text, profile: cvProfileForAi(cand), job }), {
+          images, kind: 'analisis', maxTokens: 3500, fake: () => cvpro.fakeAnalysis(text || cvProfileForAi(cand)) });
         analysis = cvpro.normalizeAnalysis(raw);
-      } catch (e) {
-        console.warn('CV Pro (análisis):', e.message);
-        return send(res, e.status === 503 ? 503 : 502, { error: 'No pudimos analizar tu CV en este momento. Probá de nuevo en un rato.' });
-      }
+      } catch (e) { return aiFail(res, e, 'analizar tu CV'); }
+      const questions = analysis.questions.length ? analysis.questions : cvpro.fallbackQuestions(analysis);
       /* con fotos no hay texto: lo que la IA leyó de la foto es la base para el control anti-invención */
       const sourceText = text || JSON.stringify(analysis.extracted);
-      const order = store.insertCvOrder({ candidateId: cand.id, sourceKind: b.source, sourceText, analysis, price: conf.price });
-      return send(res, 201, { order: cvOrderOut(order) });
+      const { questions: _q, ...stored } = analysis;
+      const order = store.insertCvOrder({ candidateId: cand.id, sourceKind: b.source, sourceText, analysis: stored, price: conf.price,
+        jobId: job ? job.id : null, questions, rewrites: CV_REWRITES });
+      store.run('UPDATE cv_orders SET ai_calls=1, ai_cost=? WHERE id=?', raw.__cost || 0, order.id);
+      return send(res, 201, { order: cvOrderOut(store.cvOrder(order.id)) });
     }
 
     if (p === '/api/cvpro/payments/confirm' && method === 'POST') {
@@ -2350,28 +2442,41 @@ async function handleApi(req, res, url) {
       return send(res, 200, { status: row.status, orderId: row.ref_id });
     }
 
-    const m = p.match(/^\/api\/cvpro\/(cv[a-f0-9]{16})(\/generate|\/style|\/rewrite|\/checkout)?$/);
+    const m = p.match(/^\/api\/cvpro\/(cv[a-f0-9]{16})(\/generate|\/answers|\/style|\/text|\/rewrite|\/checkout|\/pdf|\/use)?$/);
     const order = m ? store.cvOrder(m[1]) : null;
     if (!order || order.candidateId !== cand.id) return send(res, 404, { error: 'No encontramos ese CV' });
     const action = m[2] || '';
+    const paid = order.status === 'pagado';
 
     if (!action && method === 'GET') return send(res, 200, { order: cvOrderOut(order) });
 
+    /* respuestas a las preguntas de la IA (o un dato que la persona quiere sumar): no llaman a la IA */
+    if (action === '/answers' && method === 'POST') {
+      const b = await readBody(req);
+      const byId = new Map(order.answers.map((a) => [a.id, a]));
+      for (const x of (Array.isArray(b.answers) ? b.answers : []).slice(0, 30)) {
+        const id = clean(x && x.id, 60);
+        const q = order.questions.find((qq) => qq.id === id);
+        const a = clean(x && x.a, 600);
+        if (q) byId.set(id, { id, q: q.q, a });
+        else if (id === 'extra' && a) byId.set(`extra-${byId.size}`, { id: `extra-${byId.size}`, q: 'Algo más que la persona quiso sumar', a });
+      }
+      const answers = [...byId.values()].slice(0, 40);
+      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { answers })) });
+    }
+
     if (action === '/generate' && method === 'POST') {
-      if (order.status === 'pagado') return send(res, 400, { error: 'Tu CV ya está pago: usá "Reescribir con IA"' });
-      if (order.versions >= CV_MAX_VERSIONS) return send(res, 400, { error: `Llegaste a las ${CV_MAX_VERSIONS} versiones de prueba. Elegí una y pagá para descargarla.` });
+      if (paid) return send(res, 400, { error: 'Tu CV ya está pago: usá "Ajustar con IA"' });
+      if (order.versions >= CV_MAX_VERSIONS) return send(res, 400, { error: `Llegaste a las ${CV_MAX_VERSIONS} vistas previas. Elegí una y pagá para descargarla.` });
       const b = await readBody(req);
       const inputs = { ...order.inputs };
       for (const [k, v] of Object.entries(b.inputs && typeof b.inputs === 'object' ? b.inputs : {}).slice(0, 20)) {
         const val = clean(v, 500);
         if (val) inputs[clean(k, 40)] = val;
       }
-      let cv;
-      try { cv = await cvGenerate(order, cand, { inputs, request: clean(b.request, 300) }); } catch (e) {
-        console.warn('CV Pro (generar):', e.message);
-        return send(res, 502, { error: 'No pudimos armar tu CV en este momento. Probá de nuevo en un rato.' });
-      }
-      const up = store.updateCvOrder(order.id, { cv, inputs, versions: order.versions + 1, status: 'generado' });
+      let r;
+      try { r = await cvGenerate(order, cand, { inputs, request: clean(b.request, 300), job: cvJob(order.jobId) }); } catch (e) { return aiFail(res, e, 'armar tu CV'); }
+      const up = store.updateCvOrder(order.id, { cv: r.cv, questions: r.questions, inputs, versions: order.versions + 1, status: 'generado' });
       return send(res, 200, { order: cvOrderOut(up) });
     }
 
@@ -2390,20 +2495,46 @@ async function handleApi(req, res, url) {
       return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { cv })) });
     }
 
+    /* editar el texto a mano: incluido en el pago, sin límite (antes de pagar se corrigen las respuestas) */
+    if (action === '/text' && method === 'PUT') {
+      if (!paid) return send(res, 400, { error: 'El texto se edita cuando el CV está pago. Antes, corregí tus respuestas.' });
+      const b = await readBody(req, 256 * 1024);
+      const cv = cvpro.normalizeEdited(b.cv, order.cv);
+      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { cv, edited: true })) });
+    }
+
     if (action === '/rewrite' && method === 'POST') {
-      if (order.status !== 'pagado') return send(res, 400, { error: 'Las reescrituras con IA se habilitan cuando el CV está pago' });
-      if (order.rewritesLeft <= 0) return send(res, 400, { error: 'Ya usaste las reescrituras incluidas' });
+      if (!paid) return send(res, 400, { error: 'Los ajustes con IA se habilitan cuando el CV está pago' });
+      if (order.rewritesLeft <= 0) return send(res, 400, { error: 'Ya usaste los ajustes con IA incluidos. Podés seguir editando el texto a mano.' });
       const b = await readBody(req);
-      let cv;
-      try { cv = await cvGenerate(order, cand, { inputs: order.inputs, request: clean(b.request, 300) }); } catch (e) {
-        console.warn('CV Pro (reescribir):', e.message);
-        return send(res, 502, { error: 'No pudimos reescribir tu CV en este momento. Probá de nuevo en un rato.' });
-      }
-      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { cv, rewritesLeft: order.rewritesLeft - 1 })) });
+      const job = b.jobId ? cvJob(b.jobId) : cvJob(order.jobId);
+      if (b.jobId && !job) return send(res, 404, { error: 'Ese aviso ya no está publicado' });
+      let r;
+      try { r = await cvGenerate(order, cand, { inputs: order.inputs, request: clean(b.request, 300), job }); } catch (e) { return aiFail(res, e, 'ajustar tu CV'); }
+      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { cv: r.cv, questions: r.questions, jobId: job ? job.id : order.jobId, rewritesLeft: order.rewritesLeft - 1 })) });
+    }
+
+    /* PDF real (texto seleccionable), sólo pago */
+    if (action === '/pdf' && method === 'GET') {
+      if (!paid || !order.cv) return send(res, 402, { error: 'El PDF se descarga cuando el CV está pago' });
+      const pdf = cvPdf(order.cv, { accentHex: cvAccentHex(order.cv) });
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="cv.pdf"; filename*=UTF-8''${encodeURIComponent(cvFileName(order.cv))}` });
+      return res.end(pdf);
+    }
+
+    /* usarlo como CV del perfil: se adjunta solo al postularse */
+    if (action === '/use' && method === 'POST') {
+      if (!paid || !order.cv) return send(res, 400, { error: 'Primero pagá el CV para usarlo en tus postulaciones' });
+      const f = `cv-${uid('')}.pdf`;
+      fs.writeFileSync(path.join(UP_DIR, f), cvPdf(order.cv, { accentHex: cvAccentHex(order.cv) }));
+      /* el PDF anterior no se borra: puede estar adjunto a postulaciones ya hechas */
+      store.updateCandidate(cand.id, { cv_file: f, cv_name: cvFileName(order.cv) });
+      return send(res, 200, { ok: true, cvName: cvFileName(order.cv) });
     }
 
     if (action === '/checkout' && method === 'POST') {
-      if (order.status === 'pagado') return send(res, 409, { error: 'Este CV ya está pago' });
+      if (paid) return send(res, 409, { error: 'Este CV ya está pago' });
       if (!order.cv) return send(res, 400, { error: 'Primero generá tu CV' });
       if (!conf.canPay) return send(res, 400, { error: 'El pago en línea no está activo en este momento' });
       const row = store.insertPayment({ companyId: cand.id, jobTitle: 'CV Pro', amount: order.price, kind: 'cv', refId: order.id });
@@ -3679,7 +3810,7 @@ async function handleApi(req, res, url) {
     return send(res, 200, {
       mp: { connected: mp.connected(), publicUrl: mp.isPublicHttps(PUBLIC_URL), webhookSecret: mp.hasWebhookSecret() },
       settings: { charge: cfg.charge, prices: cfg.prices, ...cvSettings(), cosechaPrice: cosechaConfig().price, sellCosecha: cosechaConfig().sell, pushPrice: pushJobConfig().price, ...convocaSettings() }, enabled: cfg.enabled, featuredDays: FEATURED_DAYS,
-      cvPro: { ai: cvProAi(), canPay: cvProConfig().canPay },
+      cvPro: { ai: cvProAi(), own: !!(cvAiConfig() && cvAiConfig().own), canPay: cvProConfig().canPay, usage: store.cvAiToday(), maxUsdOrder: CV_MAX_USD_ORDER() },
       totals: store.paymentTotals(),
       payments: store.allPayments().map((x) => ({
         reference: x.id, kind: x.kind || 'destacado', companyName: x.company_name || '', jobId: x.job_id, jobTitle: x.job_title, days: x.days,
@@ -4111,6 +4242,8 @@ if (process.env.WORKUCO_DEMO === '1') {
 /* avisos importados vencidos: se revisan al arrancar y cada hora */
 setTimeout(() => { try { sweepImported(); } catch (e) { console.warn('Barrido de importados:', e.message); } }, 15000).unref();
 setInterval(() => { try { sweepImported(); } catch (e) { console.warn('Barrido de importados:', e.message); } }, 3600000).unref();
+/* privacidad del CV Pro: órdenes sin pagar y textos originales de más de 30 días */
+setInterval(() => { try { store.purgeCvOrders(); } catch (e) { console.warn('Limpieza de CV Pro:', e.message); } }, 6 * 3600000).unref();
 /* pagos que se vienen: se revisan al arrancar y cada hora (cada aviso sale una sola vez) */
 setTimeout(() => { try { checkBills(); } catch (e) { console.warn('Recordatorio de pagos:', e.message); } }, 20000).unref();
 setInterval(() => { try { checkBills(); } catch (e) { console.warn('Recordatorio de pagos:', e.message); } }, 3600000).unref();
