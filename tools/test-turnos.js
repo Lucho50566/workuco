@@ -176,6 +176,20 @@ async function main() {
     check('otro toma el horario liberado', nuevo.status === 201);
     check('reactivar el cancelado encima del nuevo: 409', (await ana.patch(`/api/my/places/${id}/turnos/${sof.id}`, { status: 'confirmado' })).status === 409);
 
+    console.log('— Negocio con cuenta de empresa —');
+    const emp = client();
+    await emp.post('/api/auth/login', { email: 'cafe@demo.workuco', password: 'demo12345' });
+    const ce = await emp.post('/api/my/places', ficha({ name: 'Barbería Centro', whatsapp: '2622 888777' }));
+    const eid = ce.data.place && ce.data.place.id;
+    await admin.patch(`/api/admin/places/${eid}`, { status: 'approved' });
+    check('la empresa activa turnos', (await emp.put(`/api/my/places/${eid}/turnos`, config())).data.active === true);
+    const esvc = (await emp.get(`/api/my/places/${eid}/turnos`)).data.settings.services[0].id;
+    check('reciben un turno', (await client('10.0.0.30').post(`/api/places/${ce.data.place.slug}/turnos`, { ...pedido, service: esvc, phone: '2622 630630' })).status === 201);
+    const en = (await emp.get('/api/notifications')).data;
+    check('el aviso lleva a la agenda del panel', JSON.stringify(en).includes(`/panel?turnos=${eid}#guia`), JSON.stringify(en).slice(0, 300));
+    check('la empresa ve su agenda', (await emp.get(`/api/my/places/${eid}/turnos?from=${day}&days=1`)).data.bookings.length === 1);
+    check('la persona dueña de otra ficha no la ve', (await ana.get(`/api/my/places/${eid}/turnos`)).status === 404);
+
     console.log('— Fichas sin dueño y borrado —');
     const imp = await admin.post('/api/admin/places', { ...ficha({ name: 'Barbería Sin Dueño', whatsapp: '2622 123123' }), consent: false });
     check('ficha cargada por el admin: sin turnos', (await pub.get(`/api/places/${imp.data.place.slug}/turnos`)).status === 404 && (await pub.get(`/api/places/${imp.data.place.slug}`)).data.place.booking === false);
