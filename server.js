@@ -656,23 +656,22 @@ const CV_PRICE_CACHED = () => cvNum('WORKUCO_CV_AI_PRICE_CACHED', 0.006);
 const CV_PRICE_OUT = () => cvNum('WORKUCO_CV_AI_PRICE_OUT', 1.20);
 const CV_MAX_USD_ORDER = () => cvNum('WORKUCO_CV_AI_MAX_USD_ORDER', 0.05);
 const CV_DAILY_MAX = () => cvNum('WORKUCO_CV_AI_DAILY_MAX', 400);
-/** IA del CV: WORKUCO_CV_AI_* (p. ej. DeepSeek); si no está, la del importador. La clave sólo vive en el servidor. */
+/** IA del CV: sólo WORKUCO_CV_AI_* (p. ej. DeepSeek). No se usa la del importador: el aviso de privacidad y los topes
+    de gasto están pensados para esta. La clave sólo vive en el servidor. */
 function cvAiConfig() {
-  const own = ai.importConfig(process.env, 'WORKUCO_CV_AI');
-  const c = own || ai.importConfig();
+  const c = ai.importConfig(process.env, 'WORKUCO_CV_AI');
   if (!c) return null;
   /* DeepSeek "piensa" por defecto: más lento y caro; para un CV no hace falta */
   const noThinking = process.env.WORKUCO_CV_AI_THINKING !== 'on' && /deepseek/i.test(`${c.baseUrl} ${c.model}`);
-  return { ...c, noThinking, own: !!own };
+  return { ...c, noThinking, own: true };
 }
-/** IA para leer fotos: la del CV si lee imágenes (WORKUCO_CV_AI_VISION=1); si no, la del importador (Claude/Gemini). */
+/** Fotos del CV: sólo si la IA del CV lee imágenes (WORKUCO_CV_AI_VISION=1). */
 function cvVisionConfig() {
   const c = cvAiConfig();
-  if (c && (!c.own || process.env.WORKUCO_CV_AI_VISION === '1')) return c;
-  return ai.importConfig() || null;
+  return c && process.env.WORKUCO_CV_AI_VISION === '1' ? c : null;
 }
 const cvProAi = () => !!(IMPORT_FAKE || cvAiConfig());
-const cvProVision = () => !!(IMPORT_FAKE || cvVisionConfig());
+const cvProVision = () => !!((IMPORT_FAKE && process.env.WORKUCO_CV_AI_VISION !== '0') || cvVisionConfig());
 function cvSettings() {
   return { cvPrice: Number(store.adminMeta('price_cv')) || CV_PRICE_DEFAULT, sellCv: store.adminMeta('sell_cv') === '1' };
 }
@@ -853,8 +852,11 @@ async function cvGenerate(order, cand, { inputs, request, job = null }) {
   const answers = order.answers.filter((a) => a.a);
   const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job, names: [cand.name] }), {
     order, kind: order.status === 'pagado' ? 'ajuste' : 'version', maxTokens: 3500, fake: () => cvpro.fakeCv(extracted, { answers }) });
-  /* el aviso NO entra en lo permitido: lo que pide el aviso no es algo que la persona hizo */
-  const corpus = cvpro.allowedCorpus(order.sourceText, extracted, inputs, answers, cvProfileOf(cand));
+  /* lo permitido sale SÓLO de lo que dio la persona: su texto, sus respuestas (no las preguntas, que las escribe la IA),
+     lo que completó y su perfil. Lo que "extrajo" la IA no cuenta, salvo con fotos (ahí no hay otro texto).
+     El aviso tampoco: lo que pide el aviso no es algo que la persona hizo. */
+  const corpus = cvpro.allowedCorpus(order.sourceText, inputs, answers.map((a) => a.a), cvProfileOf(cand),
+    order.sourceKind === 'fotos' ? extracted : '');
   const cv = cvWithContact(cvpro.normalizeCv(raw, corpus), cand);
   const known = new Set(order.questions.map((q) => cvpro.norm(q.q)));
   const fresh = cvpro.normalizeQuestions(raw.questions).filter((q) => !known.has(cvpro.norm(q.q)))

@@ -188,7 +188,7 @@
     root().innerHTML = `<div class="card cvp-gate"><h2>${title}</h2><p>${text}</p>${cta || ''}</div>`;
   }
   const PRIVACY = `<div class="cvp-privacy"><b>Tus datos:</b> para analizar y escribir tu CV lo procesa una IA externa (DeepSeek), con servidores fuera de Argentina.
-    Antes de mandarlo le quitamos tu nombre, teléfono, mail y DNI. El archivo que subís no se guarda; si no pagás, todo se borra a los 30 días. <a class="link-inline" href="/privacidad" target="_blank" rel="noopener">Privacidad</a></div>`;
+    Antes de mandarlo le quitamos tu nombre, teléfono, mail y DNI (si mandás <b>fotos</b>, van tal cual: tapá esos datos antes de sacarlas). El archivo que subís no se guarda; si no pagás, todo se borra a los 30 días. <a class="link-inline" href="/privacidad" target="_blank" rel="noopener">Privacidad</a></div>`;
 
   async function listAndStart(jobId) {
     let orders = []; let job = null;

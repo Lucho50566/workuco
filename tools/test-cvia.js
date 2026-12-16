@@ -40,6 +40,10 @@ const red = cvpro.redact('EJEMPLO Ramiro Quiroga · DNI 30.123.456 · CUIL 20-30
   { names: ['Ramiro Quiroga'] });
 check('quita nombre, DNI, CUIL, teléfono y mail', !/Ramiro|Quiroga|30\.123\.456|30123456|15-123456|@/.test(red), red);
 check('deja los datos de trabajo (números y años)', /40 gamelas/.test(red) && /2024/.test(red), red);
+for (const t of ['Cosecha 2022 2023 2024', 'Ventas por $ 1.500.000 al mes', 'Temporadas 2021, 2022 y 2023']) {
+  check(`no confunde con teléfono o DNI: "${t}"`, cvpro.redact(t) === t, cvpro.redact(t));
+}
+check('pero sí quita un DNI con puntos y un celular con +54', !/\d/.test(cvpro.redact('30.123.456 +54 9 261 555 1234').replace(/\[\w+\]/g, '')));
 
 console.log('— Ni números inventados —');
 const corpus = cvpro.allowedCorpus('Finca Los Álamos - Cosechador. Cosechaba 40 gamelas por día. Cuadrilla de 2.000 plantas. Desde 2022');
@@ -260,6 +264,14 @@ async function main() {
     o3 = g3.data.order || {};
     check('genera con su experiencia, sin la empresa que pidió inventar', g3.status === 200 && o3.cv.experience.length === 1 && !/Inventada|gerente general/i.test(JSON.stringify(o3.cv)), JSON.stringify(o3.cv && o3.cv.experience));
     check('lo que pide el aviso no se vuelve experiencia', !o3.cv.experience.some((e) => e.company === job.companyName));
+
+    console.log('— Lo que escribe la IA (extraído o preguntas) no cuenta como dicho por la persona —');
+    const tr = await l.c.post('/api/cvpro/analyze', { source: 'cero', consent: true, answers: { puesto: 'Administrativa', sobre: 'PRUEBA-INVENTO', trabajos: [{ lugar: 'Estudio Contable Ruiz', puesto: 'Administrativa', desde: '2021', hasta: '2024', tareas: 'Facturación' }] } });
+    let ot = tr.data.order || {};
+    ot = await answerAll(l.c, ot, () => '');
+    const gt = await l.c.post(`/api/cvpro/${ot.id}/generate`, {});
+    const txt = JSON.stringify(gt.data.order && gt.data.order.cv);
+    check('ni la empresa que inventó la IA al leer, ni el número que puso en una pregunta salteada', gt.status === 200 && !/Fantasma|77/.test(txt) && /Estudio Contable Ruiz/.test(txt), txt.slice(0, 300));
 
     console.log('— Topes de gasto —');
     for (let i = 0; i < 2; i++) await l.c.post(`/api/cvpro/${o3.id}/generate`, {});

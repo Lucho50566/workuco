@@ -431,16 +431,37 @@ pestaña **Pagos** del admin.
 ## CV Pro ("Mejorá tu CV con IA")
 
 Servicio pago y opcional para personas (la única excepción a "nunca cobrarle a quien busca trabajo"): en `/cv-pro`
-la persona sube su CV (PDF o fotos) o usa su perfil, recibe **gratis** un análisis con puntaje y "lo que falta",
-completa los datos y ve una **vista previa** del CV nuevo. Pagando (por defecto **$ 5.000**, con Mercado Pago) lo
-descarga completo, puede cambiar el diseño y el color, y tiene 3 reescrituras con IA.
+la persona sube su CV (PDF o fotos), usa su perfil o lo **arma desde cero** con una charla guiada. Recibe **gratis** un
+análisis, y la IA le **pregunta de a una cosa lo que falta** (con respuestas rápidas). Ve una **vista previa** del CV
+nuevo. Pagando (por defecto **$ 2.000**, con Mercado Pago) recibe el **PDF** (generado en el servidor, texto real, una
+columna), edita todo el texto, tiene **5 ajustes con IA** (por ejemplo adaptarlo a un aviso: `/cv-pro?aviso=<id>`) y
+lo puede **usar en sus postulaciones** (pasa a ser el CV de su perfil). Diseño e investigación:
+`docs/superpowers/specs/2026-12-15-cv-ia-guiada-design.md`.
 
-- **IA:** la misma del importador (`WORKUCO_IMPORT_AI_PROVIDER` / `WORKUCO_IMPORT_AI_KEY`). Sin ella, el servicio no
-  aparece. La IA elige uno de 6 diseños (Clásico, Moderno, Campo y oficios, Atención al público, Creativo, Primer
-  empleo), un color y el orden de las secciones.
-- **No inventa:** el servidor descarta empresas y estudios que la persona no dio, y borra cargos que no dio.
+- **IA (sólo variables del servidor, nunca en el repo):**
+
+  | Variable | Valor para DeepSeek |
+  |---|---|
+  | `WORKUCO_CV_AI_PROVIDER` | `custom` |
+  | `WORKUCO_CV_AI_KEY` | la clave de DeepSeek (una sólo para WorkUco, con saldo prepago y sin recarga automática) |
+  | `WORKUCO_CV_AI_BASE` | `https://api.deepseek.com` |
+  | `WORKUCO_CV_AI_MODEL` | `deepseek-flash` |
+  | `WORKUCO_CV_AI_VISION` | `1` sólo si el modelo lee fotos (si no, no se ofrece "Sacarle fotos") |
+  | `WORKUCO_CV_AI_PRICE_IN` / `_PRICE_OUT` / `_PRICE_CACHED` | US$ por millón de tokens, para estimar (0,30 / 1,20 / 0,006) |
+  | `WORKUCO_CV_AI_MAX_USD_ORDER` | tope de gasto de IA por CV (0,05) |
+  | `WORKUCO_CV_AI_DAILY_MAX` | tope de pedidos a la IA por día, de todo el sitio (400) |
+
+  Sin `WORKUCO_CV_AI_*` el servicio no aparece (no usa la IA del importador). A DeepSeek se le apaga el modo "pensar".
+- **No inventa:** el servidor descarta empresas, estudios, cargos y **números** que la persona no dio (lo permitido sale
+  de su texto, sus respuestas y su perfil, no de lo que escribió la IA), y saca datos sensibles. Nombre y contacto
+  los pone el servidor desde el perfil.
+- **Privacidad:** antes de mandar a la IA se quitan nombre, mails, teléfonos y DNI/CUIL. Órdenes sin pagar: se borran a
+  los 30 días; en las pagas, el texto original se borra a los 30 días del pago.
 - **Vista previa recortada:** antes de pagar el servidor no manda el contenido completo.
-- **Límites:** 3 análisis por día por cuenta, 3 versiones antes de pagar, 3 reescrituras después.
+- **Límites:** 3 CV nuevos por día por cuenta, 3 vistas previas antes de pagar, 5 ajustes después, 12 pedidos a la IA y
+  US$ 0,05 por CV, 400 pedidos por día en total. Cada pedido queda anotado (`cv_ai_usage`) y el gasto se ve en
+  Admin → Pagos.
 - **Admin → Pagos:** "Vender CV Pro" y el precio. Los pagos de CV aparecen en la misma lista que los destacados.
 - **Datos:** el archivo subido no se guarda; el texto, el análisis y el CV se borran con la cuenta.
-- Lógica en `lib/cvpro.js`; pruebas: `tools/test-cvpro-lib.js` y `tools/test-cvpro.js` (IA y Mercado Pago simulados).
+- Lógica en `lib/cvpro.js`, PDF en `lib/cvpdf.js`; pruebas: `tools/test-cvpro-lib.js`, `tools/test-cvpro.js` y
+  `tools/test-cvia.js` (IA y Mercado Pago simulados, tres personas de ejemplo).
