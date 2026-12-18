@@ -864,7 +864,7 @@ function initApply(job) {
   const bar = $('[data-apply-sticky]');
   if (bar) {
     $('[data-open-apply]', bar).addEventListener('click', open);
-    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => bar.classList.toggle('is-away', e.isIntersecting)).observe($('#open-apply'));
+    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { bar.classList.toggle('is-away', e.isIntersecting); bar.inert = e.isIntersecting; }).observe($('#open-apply'));
   }
   $$('[data-close-modal]', modal).forEach((b) => b.addEventListener('click', close));
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
