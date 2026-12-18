@@ -2028,6 +2028,14 @@ select.input.input-sm, select.input-sm { padding-right: 32px; background-positio
 @media (max-width: 760px) {
   .job-row:has(.job-row-cover) .job-row-main { background: linear-gradient(180deg, rgba(255, 253, 248, .93) 0%, rgba(255, 253, 248, .84) 100%); }
 }
+/* publicar: las categorías en dos columnas también en celular chico (antes, un renglón por categoría) */
+@media (max-width: 430px) { .pick-grid { grid-template-columns: 1fr 1fr; } }
+/* vecinos: cada grupo de filtros en una fila deslizable, para que la lista aparezca enseguida */
+@media (max-width: 600px) {
+  .vec-filters .gig-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -15px; padding-inline: 15px; scroll-padding-inline: 15px; }
+  .vec-filters .gig-filters::-webkit-scrollbar { display: none; }
+  .vec-filters .gig-filters > * { flex: none; }
+}
 /* en modo "Quiero contratar" la tarjeta para empleadores repite el hero */
 .home[data-role="employer"] .b-emp { display: none; }
 /* buscar en celular: sueldo alineado con el título y la fecha en la misma línea que guardar/compartir */

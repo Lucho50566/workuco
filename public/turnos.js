@@ -32,7 +32,6 @@
   function bookingBox(p) {
     return `<section class="ficha-block tn-book" id="turnos" aria-labelledby="tn-book-title">
       <div class="tn-book-head">
-        <span class="tn-book-kicker">${W.icon('clock', 16)} Turnos online</span>
         <h2 id="tn-book-title">Pedí tu turno</h2>
         <p class="soft-text">Elegí, tocá y listo. Sin crear cuenta.</p>
       </div>
