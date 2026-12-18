@@ -355,6 +355,7 @@
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out, out);
     /* recorte cuadrado: centrado a lo ancho y algo más arriba a lo alto, donde suele estar la cara */
     ctx.drawImage(img, (w - s) / 2, (h - s) * 0.3, s, s, 0, 0, out, out);
+    if (img.close) img.close(); else URL.revokeObjectURL(img.src); /* libera la imagen decodificada */
     return c.toDataURL('image/jpeg', 0.86);
   }
   const putPhoto = async (o, src) => (await api(`/api/cvpro/${o.id}/photo`, { method: 'PUT', body: { image: await squareJpeg(src) } })).order;
