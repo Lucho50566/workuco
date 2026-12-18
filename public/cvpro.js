@@ -125,12 +125,17 @@
       /* en el celular, que la pregunta y las respuestas queden a la vista */
       else requestAnimationFrame(() => { const r = reply.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) reply.scrollIntoView({ behavior: 'smooth', block: 'end' }); });
       return new Promise((resolve) => {
+        let answered = false;
         const done = (v) => {
+          if (answered) return;
+          answered = true;
           reply.hidden = true; reply.innerHTML = '';
           if (v) say(esc(v), 'me'); else say('<em>Salteado</em>', 'me');
           resolve(v);
         };
-        reply.addEventListener('click', (e) => { const b = e.target.closest('[data-opt]'); if (b) done(b.dataset.opt); });
+        /* onclick (no addEventListener): el cuadro de respuestas es el mismo en todas las preguntas, y si se suman
+           escuchadores cada respuesta se repite una vez más por cada pregunta anterior */
+        reply.onclick = (e) => { const b = e.target.closest('[data-opt]'); if (b) done(b.dataset.opt); };
         const f = $('form', reply);
         if (f) {
           f.addEventListener('submit', (e) => { e.preventDefault(); const v = ta.value.trim(); if (!v) { ta.focus(); return; } done(v); });
@@ -328,7 +333,7 @@
     </div>`;
   }
   function scaleThumbs(scope) {
-    $$('.cvp-thumb-page', scope).forEach((p) => { const sh = p.firstElementChild; if (sh) sh.style.zoom = String(p.clientWidth / (210 * (96 / 25.4))); });
+    $$('.cvp-thumb-page:not(.cvp-thumb-auto)', scope).forEach((p) => { const sh = p.firstElementChild; if (sh) sh.style.zoom = String(p.clientWidth / (210 * (96 / 25.4))); });
   }
 
   /* Paso 1: análisis + charla (antes de la primera versión) */
