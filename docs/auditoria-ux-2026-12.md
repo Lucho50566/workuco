@@ -47,3 +47,13 @@ El sistema visual es bueno y propio: noche, lima, crema, malbec y Bricolage, con
 ## Fuera de alcance (anotado)
 
 - El panel de empresa tiene una fila de pestañas sólo con íconos en el celular. Se entiende con el uso, pero conviene revisarla aparte, porque toca la lógica del panel.
+
+## Estado (18/12/2026)
+
+Resueltos: 1 a 14 (salvo lo anotado abajo). Medidas con datos de demostración:
+- Home en celular: de 11.766 a 8.394 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
+- Las ofertas empiezan apenas termina el hero, a ~650 px en vez de ~4.000.
+
+Pendientes:
+- 15: sigue habiendo dos `padding-top:0` en línea en la home.
+- El panel de empresa (pestañas sólo con íconos) queda para otra vuelta.
