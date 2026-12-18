@@ -51,7 +51,7 @@ El sistema visual es bueno y propio: noche, lima, crema, malbec y Bricolage, con
 ## Estado (18/12/2026)
 
 Medidas con datos de demostración:
-- Home en celular: de 11.766 a 8.394 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
+- Home en celular: de 11.766 a 8.097 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
 - "Búsquedas abiertas" empieza a 906 px y la primera oferta a 1.087 px, justo después del hero. Antes estaba a ~3.700 px.
 - `/buscar`: el texto gris chico sobre el fondo de la tarjeta pasa de ~2,9:1 a ~5,2:1 de contraste en el peor caso (portada oscura). Ya llega a AA.
 
