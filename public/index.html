@@ -88,40 +88,86 @@
     <div class="marquee-track" id="marquee"></div>
   </nav>
 
-  <section class="feat-band" aria-label="Funciones de WorkUco">
-    <div class="container">
-      <a class="aicv" href="/cv-pro" data-cvpro data-for="seeker" hidden>
-        <div class="aicv-copy">
-          <h2 class="aicv-title">Mejorá tu CV <span class="aicv-hl">con&nbsp;IA</span>.</h2>
-          <p class="aicv-sub">Subí el que tenés o arrancá de cero. La IA te pregunta lo que falta, <strong>no inventa nada</strong> y te deja un PDF prolijo para mandar.</p>
-          <ul class="aicv-facts">
-            <li>{{ICON_CHECK}} Te decimos qué le falta, gratis</li>
-            <li>{{ICON_CHECK}} Diseños y colores para elegir</li>
-            <li data-cvpro-price hidden>{{ICON_CHECK}} CV completo en PDF: <b data-cvpro-amount></b></li>
-          </ul>
-          <span class="btn btn-lime aicv-cta">{{ICON_WAND}} Mejorar mi CV {{ICON_ARROW}}</span>
+  <section class="aiband" data-cvpro data-for="seeker" hidden aria-labelledby="aiband-title">
+    <div class="container aiband-in">
+      <div class="aiband-copy">
+        <h2 class="aiband-title" id="aiband-title">Tu CV,<br>mejorado <span class="aiband-hl">con&nbsp;IA</span>.</h2>
+        <p class="aiband-sub">Subí el que tenés o arrancá de cero. La IA te pregunta lo que falta, <strong>no inventa nada</strong> y te lo deja listo para mandar.</p>
+        <ol class="aiband-steps">
+          <li><b>1</b><span>Subís tu CV o arrancás de cero</span></li>
+          <li><b>2</b><span>La IA te pregunta lo que le falta</span></li>
+          <li><b>3</b><span>Elegís el diseño y bajás el PDF</span></li>
+        </ol>
+        <div class="aiband-cta">
+          <a class="btn btn-lime aiband-btn" href="/cv-pro">{{ICON_WAND}} Mejorar mi CV gratis {{ICON_ARROW}}</a>
+          <p class="aiband-price">El análisis es gratis.<span data-cvpro-price hidden> El CV completo en PDF, <b data-cvpro-amount></b>.</span></p>
         </div>
-        <div class="aicv-art" aria-hidden="true">
-          <div class="aicv-sheet aicv-sheet--before"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="aicv-sheet aicv-sheet--after">
-            <span class="aicv-head"><span class="aicv-avatar"></span><span><i></i><i></i></span></span>
-            <i></i><i></i><i></i><i class="is-hl"></i><i></i><i></i>
-          </div>
-          <span class="aicv-spark">{{ICON_SPARKLES}}</span>
-        </div>
-      </a>
-
-      <div class="feat-row-head">
-        <h2 class="feat-row-title">Más cosas que podés hacer en WorkUco</h2>
       </div>
-      <ul class="feat-row">
-        <li><a class="feat feat--night" href="/flyers"><span class="feat-ico">{{ICON_IMAGE}}</span><strong>Wik Works</strong><span>Los avisos de a uno, como TikToks. Deslizá y postulate.</span></a></li>
-        <li><a class="feat feat--malbec" href="/changas"><span class="feat-ico">{{ICON_MONEY}}</span><strong>Changas y cosecha</strong><span>Trabajos por jornada y de temporada, con pago y fecha claros.</span></a></li>
-        <li><a class="feat feat--green" href="/guia"><span class="feat-ico">{{ICON_PIN}}</span><strong>Guía del Valle</strong><span>Oficios, servicios y comida: quién está abierto ahora.</span></a></li>
-        <li><a class="feat feat--green" href="/guia"><span class="feat-ico">{{ICON_CALENDAR}}</span><strong>Turnos online</strong><span>Pedí turno en los comercios de la Guía que lo tienen activado.</span></a></li>
-        <li><a class="feat feat--malbec" href="/vecinos"><span class="feat-ico">{{ICON_HOME}}</span><strong>Changas de vecinos</strong><span>Pedí una mano en tu casa u ofrecete para ayudar a un vecino.</span></a></li>
-        <li data-push-feat hidden><a class="feat feat--night" href="/mi-perfil"><span class="feat-ico">{{ICON_BELL}}</span><strong>Avisos al celular</strong><span>Enterate al toque de tus postulaciones y de empleos para vos.</span></a></li>
-        <li><a class="feat feat--cream" href="/publicar"><span class="feat-ico">{{ICON_BUILDING}}</span><strong>¿Tenés empresa?</strong><span>Publicá una búsqueda en cuatro pasos, con plantillas por rubro.</span></a></li>
+
+      <a class="aiband-art" href="/cv-pro" tabindex="-1" aria-hidden="true">
+        <div class="ai-doc">
+          <div class="ai-doc-head"><span class="ai-doc-pic"></span><span class="ai-doc-name"><i></i><i></i></span></div>
+          <span class="ai-doc-sec"></span><i></i><i></i><i class="w70"></i>
+          <span class="ai-doc-sec"></span><i></i><i class="w80"></i><i class="is-hl"></i><i class="w60"></i>
+          <span class="ai-doc-sec"></span><span class="ai-doc-tags"><i></i><i></i><i></i></span>
+          <span class="ai-beam"></span>
+        </div>
+        <div class="ai-chat">
+          <p class="ai-msg ai-msg--ia"><span class="ai-msg-ico">{{ICON_SPARKLES}}</span>¿En qué años trabajaste en la cosecha?</p>
+          <p class="ai-msg ai-msg--me">Del 2021 al 2024, en Tupungato</p>
+        </div>
+        <span class="ai-seal">
+          <svg viewBox="0 0 120 120"><defs><path id="ai-seal-path" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0"/></defs>
+            <text><textPath href="#ai-seal-path" textLength="272" lengthAdjust="spacing">ANÁLISIS GRATIS · ANÁLISIS GRATIS ·</textPath></text></svg>
+          <span class="ai-seal-ico">{{ICON_WAND}}</span>
+        </span>
+      </a>
+    </div>
+    <svg class="aiband-ridge" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path class="ly-far" d="M0 70 L110 22 L190 52 L300 8 L410 50 L520 18 L640 58 L760 14 L880 48 L990 20 L1110 56 L1230 12 L1340 46 L1440 26 L1440 120 L0 120Z"/>
+      <path class="ly-mid" d="M0 92 L140 58 L260 84 L390 52 L520 86 L660 60 L800 88 L930 58 L1070 86 L1200 62 L1330 84 L1440 66 L1440 120 L0 120Z"/>
+      <path d="M0 108 C 320 96 640 104 900 100 C 1140 96 1320 92 1440 98 L1440 120 L0 120Z" fill="#f5f1e6"/>
+    </svg>
+  </section>
+
+  <section class="section bento-band" aria-labelledby="bento-title">
+    <div class="container">
+      <h2 class="bento-title" id="bento-title">Mucho más que <span>avisos</span>.</h2>
+      <ul class="bento">
+        <li class="b-wik"><a class="tile tile--night" href="/flyers">
+          <span class="tile-mock wik-phone" aria-hidden="true"><span class="wik-card c1"><i></i><i></i></span><span class="wik-card c2"><i></i><i></i></span><span class="wik-card c3"><i></i><i></i><b>Postularme</b></span></span>
+          <strong class="tile-name">Wik Works</strong>
+          <span class="tile-text">Los avisos de a uno, como TikToks. Deslizá, guardá y postulate.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-chg"><a class="tile tile--malbec" href="/changas">
+          <strong class="tile-name tile-name--xl">Changas<br>y cosecha.</strong>
+          <span class="tile-text">Trabajos por jornada y de temporada, con pago, fecha de inicio y duración claros.</span>
+          <span class="chg-tags" aria-hidden="true"><i>Cosecha</i><i>Poda</i><i>Eventos</i><i>Obra</i></span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-tur"><a class="tile tile--green" href="/guia">
+          <span class="tile-mock tur-slots" aria-hidden="true"><i>09:00</i><i>10:30</i><i class="on">11:00</i><i>12:30</i></span>
+          <strong class="tile-name">Turnos online</strong>
+          <span class="tile-text">Pedí turno en los comercios de la Guía que lo tienen activado.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-gui"><a class="tile tile--paper" href="/guia">
+          <span class="tile-mock gui-list" aria-hidden="true"><span><i></i><b>Abierto</b></span><span><i></i><b>Abierto</b></span><span><i></i><b class="off">Cerrado</b></span></span>
+          <strong class="tile-name">Guía del Valle</strong>
+          <span class="tile-text">Oficios, servicios y comida: mirá quién está abierto y escribile.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-push" data-push-feat hidden><a class="tile tile--night" href="/mi-perfil">
+          <span class="tile-mock push-note" aria-hidden="true"><span class="push-ico">{{ICON_BELL}}</span><span><b>WorkUco</b>Nueva oferta para tu alerta</span></span>
+          <strong class="tile-name">Avisos al celular</strong>
+          <span class="tile-text">Enterate al toque de tus postulaciones y de empleos para vos.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-vec"><a class="tile tile--wine" href="/vecinos">
+          <span class="tile-mock vec-ask" aria-hidden="true"><span>Cortar el pasto</span><b>{{ICON_HEART}} Me interesa</b></span>
+          <strong class="tile-name">Changas de vecinos</strong>
+          <span class="tile-text">Pedí una mano en tu casa u ofrecete para ayudar a un vecino.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
+        <li class="b-emp"><a class="tile tile--lime" href="/publicar">
+          <strong class="tile-name tile-name--xl">¿Tenés que contratar?</strong>
+          <span class="tile-text">Publicá tu búsqueda en cuatro pasos, con plantillas por rubro, y recibí postulantes ordenados.</span>
+          <span class="tile-go">{{ICON_ARROW}}</span></a></li>
       </ul>
     </div>
   </section>

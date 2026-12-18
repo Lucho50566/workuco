@@ -2781,6 +2781,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     }).catch(() => {});
   }
+  /* banda del CV con IA: el haz y el chat arrancan cuando entra en pantalla */
+  $$('.aiband').forEach((el) => {
+    if (!('IntersectionObserver' in window)) { el.classList.add('is-on'); return; }
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { el.classList.add('is-on'); io.disconnect(); }
+    }, { threshold: 0.25 });
+    io.observe(el);
+  });
   /* tarjeta "Avisos al celular": sólo si el servidor tiene las llaves de Web Push y el navegador los soporta */
   $$('[data-push-feat]').forEach((el) => {
     if (!pushSupported()) return;
