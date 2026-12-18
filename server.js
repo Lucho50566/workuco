@@ -32,7 +32,7 @@ const turnosLib = require('./lib/turnos');
 const servicesLib = require('./lib/services');
 const mp = require('./lib/mp');
 const cvpro = require('./lib/cvpro');
-const { cvPdf } = require('./lib/cvpdf');
+const { cvPdf, jpegInfo } = require('./lib/cvpdf');
 const { createMailer, emailHtml, emailText } = require('./lib/mail');
 const pushLib = require('./lib/push');
 const bills = require('./lib/bills');
@@ -840,17 +840,20 @@ function cvProfileOf(c) {
 }
 /** Lo que ve la persona: sin el texto original; antes de pagar, el CV recortado. */
 function cvOrderOut(o) {
-  const { sourceText, candidateId, aiCost, aiCalls, ...rest } = o;
+  const { sourceText, candidateId, aiCost, aiCalls, hasPhoto, ...rest } = o;
+  const photo = hasPhoto && o.inputs.foto === 'si' ? `/api/cvpro/${o.id}/photo?v=${o.updatedAt}` : null;
   const j = o.jobId ? store.job(o.jobId) : null;
   const answered = new Set(o.answers.map((a) => a.id));
   return { ...rest, job: j ? { id: j.id, title: j.title, companyName: j.companyName || '' } : null,
-    pending: o.questions.filter((q) => !answered.has(q.id)),
-    cv: o.cv ? (o.status === 'pagado' ? o.cv : cvpro.previewCv(o.cv)) : null };
+    pending: o.questions.filter((q) => !answered.has(q.id)), photo, photoAsked: !!o.inputs.foto,
+    cv: o.cv ? { ...(o.status === 'pagado' ? o.cv : cvpro.previewCv(o.cv)), photo } : null };
 }
+/** La foto que va en el PDF: sólo si la persona eligió ponerla. */
+const cvPhotoOf = (o) => (o.hasPhoto && o.inputs.foto === 'si' ? store.cvOrderPhoto(o.id) : null);
 /** Genera una versión: devuelve el CV validado (sin nada inventado) y las preguntas nuevas que hizo la IA. */
 async function cvGenerate(order, cand, { inputs: allInputs, request, job = null, style = null }) {
-  /* el estilo no es un dato de la persona: no va con los datos ni cuenta para el control anti-invención */
-  const { estilo, ...inputs } = allInputs || {};
+  /* el estilo y la foto no son datos de la persona: no van a la IA ni cuentan para el control anti-invención */
+  const { estilo, foto, ...inputs } = allInputs || {};
   const extracted = (order.analysis && order.analysis.extracted) || {};
   const answers = order.answers.filter((a) => a.a);
   const pref = style || estilo || null;
@@ -2666,7 +2669,7 @@ async function handleApi(req, res, url) {
       return send(res, 200, { status: row.status, orderId: row.ref_id });
     }
 
-    const m = p.match(/^\/api\/cvpro\/(cv[a-f0-9]{16})(\/generate|\/answers|\/style|\/text|\/rewrite|\/checkout|\/pdf|\/use)?$/);
+    const m = p.match(/^\/api\/cvpro\/(cv[a-f0-9]{16})(\/generate|\/answers|\/style|\/photo|\/text|\/rewrite|\/checkout|\/pdf|\/use)?$/);
     const order = m ? store.cvOrder(m[1]) : null;
     if (!order || order.candidateId !== cand.id) return send(res, 404, { error: 'No encontramos ese CV' });
     const action = m[2] || '';
@@ -2696,7 +2699,7 @@ async function handleApi(req, res, url) {
       const inputs = { ...order.inputs };
       for (const [k, v] of Object.entries(b.inputs && typeof b.inputs === 'object' ? b.inputs : {}).slice(0, 20)) {
         const val = clean(v, 500);
-        if (val && k !== 'estilo') inputs[clean(k, 40)] = val;
+        if (val && k !== 'estilo' && k !== 'foto') inputs[clean(k, 40)] = val;
       }
       /* el estilo que eligió la persona (sobrio o con diseño, cuál y qué color) queda guardado para las próximas versiones */
       if (b.style) inputs.estilo = cvpro.normalizeStyle(b.style);
@@ -2721,6 +2724,26 @@ async function handleApi(req, res, url) {
       return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { cv })) });
     }
 
+    /* foto del CV (opcional): JPEG cuadrado y chico que arma el navegador. Va sólo en la hoja y el PDF: nunca a la IA */
+    if (action === '/photo' && method === 'GET') {
+      const buf = store.cvOrderPhoto(order.id);
+      if (!buf) return send(res, 404, { error: 'Sin foto' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(buf);
+    }
+    if (action === '/photo' && method === 'PUT') {
+      const b = await readBody(req, 1024 * 1024);
+      const img = parseDataUrl(b.image);
+      if (!img || !jpegInfo(img.buf)) return send(res, 400, { error: 'No pudimos usar esa foto. Probá con otra (JPG o PNG).' });
+      if (img.buf.length > 400 * 1024) return send(res, 413, { error: 'La foto pesa demasiado. Probá con otra.' });
+      store.setCvOrderPhoto(order.id, img.buf);
+      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { inputs: { ...order.inputs, foto: 'si' } })) });
+    }
+    if (action === '/photo' && method === 'DELETE') {
+      store.setCvOrderPhoto(order.id, null);
+      return send(res, 200, { order: cvOrderOut(store.updateCvOrder(order.id, { inputs: { ...order.inputs, foto: 'no' } })) });
+    }
+
     /* editar el texto a mano: incluido en el pago, sin límite (antes de pagar se corrigen las respuestas) */
     if (action === '/text' && method === 'PUT') {
       if (!paid) return send(res, 400, { error: 'El texto se edita cuando el CV está pago. Antes, corregí tus respuestas.' });
@@ -2743,7 +2766,7 @@ async function handleApi(req, res, url) {
     /* PDF real (texto seleccionable), sólo pago */
     if (action === '/pdf' && method === 'GET') {
       if (!paid || !order.cv) return send(res, 402, { error: 'El PDF se descarga cuando el CV está pago' });
-      const pdf = cvPdf(order.cv, { accentHex: cvAccentHex(order.cv) });
+      const pdf = cvPdf(order.cv, { accentHex: cvAccentHex(order.cv), photo: cvPhotoOf(order) });
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Cache-Control': 'no-store',
         'Content-Disposition': `attachment; filename="cv.pdf"; filename*=UTF-8''${encodeURIComponent(cvFileName(order.cv))}` });
       return res.end(pdf);
@@ -2753,7 +2776,7 @@ async function handleApi(req, res, url) {
     if (action === '/use' && method === 'POST') {
       if (!paid || !order.cv) return send(res, 400, { error: 'Primero pagá el CV para usarlo en tus postulaciones' });
       const f = `cv-${uid('')}.pdf`;
-      fs.writeFileSync(path.join(UP_DIR, f), cvPdf(order.cv, { accentHex: cvAccentHex(order.cv) }));
+      fs.writeFileSync(path.join(UP_DIR, f), cvPdf(order.cv, { accentHex: cvAccentHex(order.cv), photo: cvPhotoOf(order) }));
       /* el PDF anterior no se borra: puede estar adjunto a postulaciones ya hechas */
       store.updateCandidate(cand.id, { cv_file: f, cv_name: cvFileName(order.cv) });
       return send(res, 200, { ok: true, cvName: cvFileName(order.cv) });

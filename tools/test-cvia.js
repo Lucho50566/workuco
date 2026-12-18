@@ -16,7 +16,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const cvpro = require('../lib/cvpro');
-const { cvPdf } = require('../lib/cvpdf');
+const { cvPdf, jpegInfo } = require('../lib/cvpdf');
 const { extractCv } = require('../lib/cvtext');
 
 const ROOT = path.join(__dirname, '..');
@@ -110,6 +110,21 @@ check('columna de color: se lee primero lo principal (experiencia) y después la
 const longLat = cvPdf({ ...long, design: 'lateral' }).toString('latin1');
 const latStreams = [...longLat.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => zlib.inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'));
 check('columna de color: si pasa de una hoja, la banda de color sigue en todas', latStreams.length >= 2 && latStreams.every((t) => / 0 0 172 841\.89 re f/.test(t)), String(latStreams.length));
+
+console.log('— Foto (opcional): con foto la lleva cada diseño; sin foto, se acomoda —');
+const PHOTO = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCABAAEADASIAAhEBAxEB/8QAGgABAAIDAQAAAAAAAAAAAAAAAAUGAwQIB//EACsQAAEEAQEGBAcAAAAAAAAAAAEAAgMEBREGEiFBUWEHMXGBEyJSgqGx4f/EABkBAAIDAQAAAAAAAAAAAAAAAAAEAgMGBf/EAB8RAAICAgIDAQAAAAAAAAAAAAABAgMEEQUhEiJBUf/aAAwDAQACEQMRAD8A6AREXTEQiLSnyVeFxbvF5HnujVQsthWtzeicK5WPUVs3UWlBkq8zg3eLCfLeGi3UV2wsW4PYTrlW9SWgiIpkAiIgCMzdl0UbYmHQv4k9lBKUz7CJ438i3T8/1RazPITlK+Sl8NBhRUaU19CncJZdLG6J51LOIPZQSlMAwmeR/IN0/P8AEcfOUb4qP0M2KlS2/hOIiLTGfCIiAMNuuyzCY3+oPQqAnx9iJxHwy8ci3itvaHafEbPs1ydxkchGrYm/M932j9ngqLd8YqbHkUsTYmbyMsoj19gHJa/j45Ps1p/pfTnPH630W+DH2JXAfDLBzLuCn6ldlaERs9SepXmNLxipveBdxNiFvMxSiTT2Iar1s9tPiNoGa4y4ySQDV0Tvle37T+xwRRx8cb2Xb/Quznkdb6JpERMlAVA8T9tzs9CKGNc05OZupceIgb10+o8h79NbvkbcdDH2bk50igjdK70A1XLGXyE+Vydm9advTTvL3dteQ7DyV1UPJ7ZTdPxWkYLNia1YknsyvlmkO8973aucepKxIiaEwstaxNVsRz1pXxTRneY9jtHNPUFYkQB754YbbnaGE0Mk5oycLdQ4cBO3rp9Q5j366X9coYjIT4rJ1r1V27NA8Pb305HsfJdT463Hfx9a5AdYp42yt9CNUrbDxe0OUz8lpn//2Q==', 'base64');
+check('lee el tamaño de la foto (JPEG en color)', JSON.stringify(jpegInfo(PHOTO)) === '{"width":64,"height":64,"comps":3}', JSON.stringify(jpegInfo(PHOTO)));
+check('no acepta otra cosa que JPEG', jpegInfo(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')) === null && jpegInfo(Buffer.from('nada')) === null);
+for (const d of cvpro.DESIGNS) {
+  const f = path.join(os.tmpdir(), `cvia-foto-${d}-${Date.now()}.pdf`);
+  const buf = cvPdf({ ...sample, design: d }, { accentHex: '#0e5e6f', photo: PHOTO });
+  fs.writeFileSync(f, buf);
+  const t = extractCv(f); fs.rmSync(f, { force: true });
+  const raw = buf.toString('latin1');
+  check(`${d} con foto: la imagen va en la hoja y el texto se sigue leyendo`, /\/Filter \/DCTDecode/.test(raw) && /\/XObject << \/Im1/.test(raw) && t.ok && /Cosechó 40 gamelas/.test(t.text), (t.text || '').slice(0, 80));
+  check(`${d} sin foto: no queda lugar vacío ni imagen`, !/\/XObject/.test(cvPdf({ ...sample, design: d }).toString('latin1')));
+}
+if (OUT) fs.writeFileSync(path.join(OUT, 'cv-ejemplo-con-foto.pdf'), cvPdf({ ...sample, design: 'lateral' }, { accentHex: '#0e5e6f', photo: PHOTO }));
 
 console.log('— Estilo que elige la persona —');
 check('elegir "con diseño" sin diseño puntual: si la IA da uno sobrio, se cambia por uno con diseño', cvpro.applyStyle({ design: 'clasico', accent: 'verde' }, { kind: 'diseno' }).design === 'banda');
@@ -262,6 +277,20 @@ async function main() {
     const dl = await r.c.get(`/api/cvpro/${o2.id}/pdf`);
     check('descarga el PDF', dl.status === 200 && dl.headers.get('content-type') === 'application/pdf' && dl.buf.subarray(0, 5).toString() === '%PDF-');
     if (OUT) fs.writeFileSync(path.join(OUT, 'cv-ejemplo-cosechador.pdf'), dl.buf);
+    console.log('— Foto en el CV —');
+    check('todavía no se le preguntó por la foto', p2.photoAsked === false && !p2.photo);
+    const png = await r.c.put(`/api/cvpro/${o2.id}/photo`, { image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' });
+    check('una foto que no es JPEG se rechaza (el navegador la convierte antes)', png.status === 400);
+    const ph = await r.c.put(`/api/cvpro/${o2.id}/photo`, { image: `data:image/jpeg;base64,${PHOTO.toString('base64')}` });
+    check('sube la foto: queda en el CV', ph.status === 200 && ph.data.order.photoAsked && /\/photo\?v=/.test(ph.data.order.photo) && ph.data.order.cv.photo === ph.data.order.photo, JSON.stringify(ph.data).slice(0, 200));
+    const gp = await r.c.get(`/api/cvpro/${o2.id}/photo`);
+    check('la foto se ve (JPEG)', gp.status === 200 && gp.headers.get('content-type') === 'image/jpeg' && gp.buf.equals(PHOTO));
+    check('nadie más puede ver la foto', (await pub.get(`/api/cvpro/${o2.id}/photo`)).status === 401);
+    check('el PDF pago lleva la foto', /\/DCTDecode/.test((await r.c.get(`/api/cvpro/${o2.id}/pdf`)).buf.toString('latin1')));
+    const del = await r.c.req(`/api/cvpro/${o2.id}/photo`, { method: 'DELETE' });
+    check('"sin foto": se borra y el PDF se arma sin foto', del.status === 200 && del.data.order.photo === null && del.data.order.photoAsked
+      && !/\/XObject/.test((await r.c.get(`/api/cvpro/${o2.id}/pdf`)).buf.toString('latin1')) && (await r.c.get(`/api/cvpro/${o2.id}/photo`)).status === 404);
+    await r.c.put(`/api/cvpro/${o2.id}/photo`, { image: `data:image/jpeg;base64,${PHOTO.toString('base64')}` });
     const ed = { ...p2.cv, summary: 'Cosechador con experiencia en finca y bodega. Coordinaba 6 personas.', skills: [...p2.cv.skills, 'Atadura'] };
     const e2 = await r.c.put(`/api/cvpro/${o2.id}/text`, { cv: ed });
     check('después de pagar edita el texto a mano', e2.status === 200 && e2.data.order.cv.summary === ed.summary && e2.data.order.cv.skills.includes('Atadura'));

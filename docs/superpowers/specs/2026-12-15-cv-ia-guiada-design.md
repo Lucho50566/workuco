@@ -168,3 +168,10 @@ Pedido del dueño: una opción para que el CV quede más lindo si la persona lo 
 - Antes de armar el CV se pregunta: **Sobrio** (Clásico, Moderno: una columna, lo mejor para sistemas automáticos) o **Con diseño** (Banda, Columna de color, Elegante, Creativo, Suave: más lindos para imprimir, entregar en mano o mandar por WhatsApp). Se elige un diseño puntual o "que elija la IA" dentro del grupo, uno de 10 colores y una nota de estilo opcional.
 - Lo que elige la persona manda sobre la IA (applyStyle); la nota sólo cambia diseño y tono, nunca agrega hechos, y no cuenta para el control anti-invención.
 - Todos los diseños son PDF con texto real; en Columna de color el texto se escribe primero la columna principal, para que se lea en orden. Aviso honesto en pantalla: los diseños con columna o fondos pueden leerse peor en sistemas automáticos de empresas grandes; en el Valle casi siempre lo lee una persona.
+
+## Agregado 18/12/2026 · Foto opcional
+Pedido del dueño: detectar si la persona no tiene foto, preguntarle si quiere subir una y, si no quiere, que los CV se ajusten.
+Esto cambia lo de la Parte 1 ("nuestro CV no lleva foto"): en Argentina la foto es opcional y muy usada, así que ahora la persona elige.
+- Después de las preguntas, la charla pregunta por la foto: sin foto de perfil → "¿Querés sumar una?" (Subir una foto / Sin foto); con foto de perfil → usarla, subir otra o ir sin foto. Se cambia o se saca después desde la vista previa.
+- La foto es sólo presentación: no va a la IA, no cuenta para el control anti-invención y no toca la foto del perfil. Se guarda con el pedido (se borra con él y con la cuenta).
+- El PDF la lleva como JPEG (DCTDecode) recortada en círculo. Sin foto, Columna de color y Suave muestran las iniciales y los demás diseños no dejan lugar vacío.

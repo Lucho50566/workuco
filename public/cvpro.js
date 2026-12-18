@@ -63,19 +63,23 @@
     const open = `<article class="cvp-sheet" data-design="${design}" style="--cvp-accent:${ACCENTS[cv.accent] || ACCENTS.verde}">${water}`;
     const nameHtml = design === 'creativo' ? `<span class="cvp-first">${esc(name.split(/\s+/)[0])}</span> ${esc(name.split(/\s+/).slice(1).join(' '))}` : esc(name);
     const title = cv.headline ? `<p class="cvp-title">${esc(cv.headline)}</p>` : '';
+    /* con foto: va donde estaban las iniciales (columna de color, suave) o al costado del nombre; sin foto, como siempre */
+    const pic = cv.photo ? `<img class="cvp-photo" src="${esc(cv.photo)}" alt="">` : '';
+    const mono = pic ? pic.replace('cvp-photo', 'cvp-mono cvp-photo') : `<div class="cvp-mono">${esc(initials(name))}</div>`;
+    const sidePic = pic && design !== 'suave';
     if (design === 'lateral') {
       return `${open}<div class="cvp-lat">
         <div class="cvp-main"><header class="cvp-head"><h2 class="cvp-name">${nameHtml}</h2>${title}</header>
           ${cv.sections.filter((s) => !SIDE.includes(s)).map((s) => sectionHtml(s, cv)).join('')}</div>
-        <aside class="cvp-side"><div class="cvp-mono">${esc(initials(name))}</div>
+        <aside class="cvp-side">${mono}
           ${contact ? `<section class="cvp-sec"><h3 class="cvp-h">Contacto</h3><ul class="cvp-contact">${contact}</ul></section>` : ''}
           ${cv.sections.filter((s) => SIDE.includes(s)).map((s) => sectionHtml(s, cv)).join('')}</aside></div></article>`;
     }
     return `${open}
-      <header class="cvp-head">
-        ${design === 'suave' ? `<div class="cvp-mono">${esc(initials(name))}</div>` : ''}
+      <header class="cvp-head${sidePic ? ' has-photo' : ''}">
+        ${design === 'suave' ? `${mono}` : ''}
         <div class="cvp-head-txt"><h2 class="cvp-name">${nameHtml}</h2>${title}
-        ${contact ? `<ul class="cvp-contact">${contact}</ul>` : ''}</div>
+        ${contact ? `<ul class="cvp-contact">${contact}</ul>` : ''}</div>${sidePic ? pic : ''}
       </header>
       ${cv.sections.map((s) => sectionHtml(s, cv)).join('')}
     </article>`;
@@ -143,7 +147,10 @@
         }
       });
     }
-    return { say, ask, progress: (i, n) => { $('[data-prog]', el).textContent = n ? `${Math.min(i, n)} de ${n}` : ''; }, ready: $('[data-ready]', el) };
+    /* respuestas a medida (la foto): mismo cuadro, sin texto libre */
+    const custom = (html) => { reply.hidden = false; reply.onclick = null; reply.innerHTML = html; return reply; };
+    const close = () => { reply.hidden = true; reply.onclick = null; reply.innerHTML = ''; };
+    return { say, ask, custom, close, progress: (i, n) => { $('[data-prog]', el).textContent = n ? `${Math.min(i, n)} de ${n}` : ''; }, ready: $('[data-ready]', el) };
   }
 
   /* respuestas ya dadas: se ven en la charla y se pueden corregir (antes de pagar es lo que se edita) */
@@ -325,12 +332,77 @@
     return `<div class="cvp-accents">${Object.entries(ACCENTS).map(([id, hx]) => `<button type="button" class="cvp-dot${current === id ? ' is-on' : ''}" data-accent="${id}" style="background:${hx}" aria-label="Color ${id}" aria-pressed="${current === id}"></button>`).join('')}</div>`;
   }
   function stylePicker(cv) {
-    const sample = { ...SAMPLE, name: cv.name || SAMPLE.name, headline: cv.headline || SAMPLE.headline };
+    const sample = { ...SAMPLE, name: cv.name || SAMPLE.name, headline: cv.headline || SAMPLE.headline, photo: cv.photo || null };
     return `<div class="cvp-style">
       ${Object.values(GROUPS).map((g) => `<div><span class="cvp-lbl">${g.label}</span><small class="cvp-group-sub">${g.sub}</small>
         <div class="cvp-thumbs">${g.designs.map(([id, label]) => thumb(id, label, { on: cv.design === id, cv: sample, accent: cv.accent })).join('')}</div></div>`).join('')}
       <div><span class="cvp-lbl">Color ${cv.design === 'clasico' ? '<small class="soft-text">(el Clásico va en gris; el color se ve en los demás)</small>' : ''}</span>${accentsHtml(cv.accent)}</div>
     </div>`;
+  }
+  /* ---------- la foto (opcional) ---------- */
+  const profilePhoto = () => ((W.state.user || {}).candidate || {}).photo || '';
+  /** Foto → JPEG cuadrado y chico (el PDF sólo acepta JPEG; las fotos del perfil se guardan en WebP). */
+  async function squareJpeg(src, size = 480) {
+    const blob = typeof src === 'string' ? await (await fetch(src, { credentials: 'same-origin' })).blob() : src;
+    let img;
+    try { img = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+    catch (_) {
+      img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('No pudimos leer esa foto. Si es del iPhone (HEIC), sacale una captura y subí la captura.')); i.src = URL.createObjectURL(blob); });
+    }
+    const w = img.width || img.naturalWidth; const h = img.height || img.naturalHeight; const s = Math.min(w, h);
+    const out = Math.min(size, s);
+    const c = document.createElement('canvas'); c.width = out; c.height = out;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out, out);
+    /* recorte cuadrado: centrado a lo ancho y algo más arriba a lo alto, donde suele estar la cara */
+    ctx.drawImage(img, (w - s) / 2, (h - s) * 0.3, s, s, 0, 0, out, out);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+  const putPhoto = async (o, src) => (await api(`/api/cvpro/${o.id}/photo`, { method: 'PUT', body: { image: await squareJpeg(src) } })).order;
+  const dropPhoto = async (o) => (await api(`/api/cvpro/${o.id}/photo`, { method: 'DELETE' })).order;
+  /** En la charla: si no tiene foto, le ofrece subir una; si no quiere, el CV va sin foto y los diseños se acomodan. */
+  function askPhoto(chat, o) {
+    const prof = profilePhoto();
+    chat.say(prof ? '¿Ponemos tu foto en el CV? <small>Es opcional. Puede ser la de tu perfil u otra.</small>'
+      : 'No tenés una foto cargada. ¿Querés sumar una al CV? <small>Es opcional: una foto clara, de frente y con fondo liso le da un toque más cercano. Si no, va sin foto y los diseños se acomodan solos.</small>');
+    const el = chat.custom(`<div class="cvp-quick cvp-photo-ask">
+        ${prof ? `<button type="button" data-ph="perfil"><img src="${esc(prof)}" alt=""> Usar la de mi perfil</button>` : ''}
+        <label class="cvp-pick">${icon('camera', 16)} ${prof ? 'Subir otra' : 'Subir una foto'}<input type="file" accept="image/*" hidden></label>
+        <button type="button" class="is-skip" data-ph="no">Sin foto</button></div>`);
+    requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'end' }); });
+    return new Promise((resolve) => {
+      let busy = false;
+      const run = async (fn) => {
+        if (busy) return; busy = true; el.classList.add('is-busy');
+        try {
+          const order = await fn();
+          Object.assign(o, order);
+          chat.close();
+          if (order.photo) { chat.say(`<img class="cvp-msg-photo" src="${esc(order.photo)}" alt="Tu foto">`, 'me'); chat.say('¡Buena foto! Va en tu CV. La podés cambiar o sacar después.'); }
+          else { chat.say('Sin foto', 'me'); chat.say('Listo, va sin foto: los diseños se acomodan solos.'); }
+          resolve();
+        } catch (err) { toast(err.message || 'No pudimos usar esa foto. Probá con otra.', 'err'); }
+        busy = false; el.classList.remove('is-busy');
+      };
+      el.onclick = (e) => { const b = e.target.closest('[data-ph]'); if (b) run(() => (b.dataset.ph === 'no' ? dropPhoto(o) : putPhoto(o, prof))); };
+      $('input[type=file]', el).addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(() => putPhoto(o, f)); });
+    });
+  }
+  /** En la vista previa: cambiar, sumar o sacar la foto (también con el CV pago: el PDF se arma con lo que elija). */
+  function photoBoxHtml(o) {
+    const prof = profilePhoto();
+    return `<div class="cvp-photo-box" id="cvp-photo-box"><span class="cvp-lbl">Foto</span>
+      <div class="cvp-photo-row">${o.photo ? `<img src="${esc(o.photo)}" alt="Tu foto">` : `<span class="cvp-photo-none">${icon('user', 22)}</span>`}
+        <div class="cvp-photo-acts"><small>${o.photo ? 'Va en tu CV.' : 'Tu CV va sin foto: los diseños se acomodan.'}</small>
+          <div><label class="btn btn-outline btn-sm">${icon('camera', 14)} ${o.photo ? 'Cambiar' : 'Subir una foto'}<input type="file" accept="image/*" hidden></label>
+          ${!o.photo && prof ? '<button type="button" class="btn btn-outline btn-sm" data-ph="perfil">Usar la de mi perfil</button>' : ''}
+          ${o.photo ? '<button type="button" class="link-btn" data-ph="no">Sacar la foto</button>' : ''}</div></div></div></div>`;
+  }
+  function bindPhotoBox(o) {
+    const box = $('#cvp-photo-box');
+    if (!box) return;
+    const run = async (fn, el) => { if (el) el.disabled = true; try { renderOrder(await fn()); } catch (err) { if (el) el.disabled = false; toast(err.message || 'No pudimos usar esa foto. Probá con otra.', 'err'); } };
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-ph]'); if (b) run(() => (b.dataset.ph === 'no' ? dropPhoto(o) : putPhoto(o, profilePhoto())), b); });
+    $('input[type=file]', box).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) run(() => putPhoto(o, f)); });
   }
   function scaleThumbs(scope) {
     $$('.cvp-thumb-page:not(.cvp-thumb-auto)', scope).forEach((p) => { const sh = p.firstElementChild; if (sh) sh.style.zoom = String(p.clientWidth / (210 * (96 / 25.4))); });
@@ -346,6 +418,7 @@
       chat.say(`${o.answers.length ? 'Sigamos.' : 'Leí tu CV.'} Te hago ${o.pending.length === 1 ? 'una pregunta' : `${o.pending.length} preguntas`} cortas para que quede mejor. <small>No inventamos nada: si no me lo contás, no va.</small>`);
       await runQuestions(chat, o);
     }
+    if (!o.photoAsked) await askPhoto(chat, o);
     chat.say('¡Gracias! Ya tengo lo necesario. Si querés sumar algo más, escribilo abajo; si no, armamos tu CV.');
     chat.ready.hidden = false;
     chat.ready.innerHTML = `<label class="field"><span>¿Algo más? <small>(opcional)</small></span><textarea class="input" id="cvp-extra" rows="2" maxlength="600" placeholder="Ej.: también sé manejar tractor; tengo el carnet de manipulador de alimentos"></textarea></label>
@@ -361,7 +434,7 @@
     const box = $('#cvp-ask-style');
     const drawDesigns = () => {
       const g = GROUPS[style.kind];
-      $('#cvp-kind-designs').innerHTML = `<div class="cvp-thumbs"><button type="button" class="cvp-thumb cvp-thumb-ai${style.design ? '' : ' is-on'}" data-design="" aria-pressed="${!style.design}"><span class="cvp-thumb-page cvp-thumb-auto">${icon('sparkles', 22)}<small>La IA elige el que mejor te queda</small></span><b>Que elija la IA</b></button>${g.designs.map(([id, label]) => thumb(id, label, { on: style.design === id, accent: style.accent || (style.kind === 'sobrio' ? 'grafito' : 'verde') })).join('')}</div>`;
+      $('#cvp-kind-designs').innerHTML = `<div class="cvp-thumbs"><button type="button" class="cvp-thumb cvp-thumb-ai${style.design ? '' : ' is-on'}" data-design="" aria-pressed="${!style.design}"><span class="cvp-thumb-page cvp-thumb-auto">${icon('sparkles', 22)}<small>La IA elige el que mejor te queda</small></span><b>Que elija la IA</b></button>${g.designs.map(([id, label]) => thumb(id, label, { on: style.design === id, cv: { ...SAMPLE, photo: o.photo || null }, accent: style.accent || (style.kind === 'sobrio' ? 'grafito' : 'verde') })).join('')}</div>`;
       scaleThumbs(box);
     };
     drawDesigns();
@@ -446,7 +519,7 @@
             ${meta.cvPro.canPay ? `<button class="btn btn-lime btn-lg cvp-pay" type="button" id="cvp-pay">Pagar ${money(o.price)} con Mercado Pago</button>`
               : '<p class="cvp-soon">El pago en línea se habilita muy pronto. Tu vista previa queda guardada.</p>'}</div>`}
         <div id="cvp-side-talk"></div>
-        <div class="card">${stylePicker(o.cv)}</div>
+        <div class="card">${stylePicker(o.cv)}${photoBoxHtml(o)}</div>
         <form class="card cvp-again" id="cvp-again">
           <h3>${paid ? `Ajustar con IA <small>(te quedan ${o.rewritesLeft})</small>` : `Otra versión <small>(te quedan ${left})</small>`}</h3>
           <input class="input" id="cvp-req2" maxlength="300" placeholder="${paid ? 'Ej.: orientalo a turismo, más corto' : 'Ej.: más corto, más formal'}">
@@ -457,6 +530,7 @@
     </div>`;
     fitSheet($('.cvp-stage .cvp-sheet'));
     scaleThumbs($('.cvp-style'));
+    bindPhotoBox(o);
     /* lo que todavía falta: la IA lo pide antes de la próxima versión */
     if (o.pending.length && (paid ? o.rewritesLeft : left) > 0) {
       const chat = mountChat($('#cvp-side-talk'), { title: 'Para que quede mejor', sub: `Me faltan ${o.pending.length === 1 ? 'un dato' : `${o.pending.length} datos`}` });

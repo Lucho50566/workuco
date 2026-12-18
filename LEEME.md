@@ -462,6 +462,12 @@ lo puede **usar en sus postulaciones** (pasa a ser el CV de su perfil). Antes de
   US$ 0,05 por CV, 400 pedidos por día en total. Cada pedido queda anotado (`cv_ai_usage`) y el gasto se ve en
   Admin → Pagos.
 - **Admin → Pagos:** "Vender CV Pro" y el precio. Los pagos de CV aparecen en la misma lista que los destacados.
-- **Datos:** el archivo subido no se guarda; el texto, el análisis y el CV se borran con la cuenta.
+- **Foto (opcional):** después de las preguntas, la charla pregunta por la foto. Si la persona no tiene foto de perfil, le
+  ofrece subir una; si tiene, usarla o subir otra; o "Sin foto". Se puede cambiar o sacar después, también con el CV pago.
+  El navegador la recorta cuadrada y la pasa a JPEG (el PDF sólo acepta JPEG y las fotos de perfil están en WebP); se
+  guarda en `cv_orders.photo` (no cambia la foto del perfil) y **nunca va a la IA**. Con foto: en Columna de color y Suave
+  reemplaza las iniciales, en Elegante va centrada arriba del nombre y en los demás a la derecha. Sin foto, cada diseño
+  queda como antes (iniciales o nada), sin huecos.
+- **Datos:** el archivo subido no se guarda; el texto, el análisis, la foto y el CV se borran con la cuenta.
 - Lógica en `lib/cvpro.js`, PDF en `lib/cvpdf.js`; pruebas: `tools/test-cvpro-lib.js`, `tools/test-cvpro.js` y
   `tools/test-cvia.js` (IA y Mercado Pago simulados, tres personas de ejemplo).
