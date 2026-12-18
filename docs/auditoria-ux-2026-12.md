@@ -15,7 +15,7 @@ El sistema visual es bueno y propio: noche, lima, crema, malbec y Bricolage, con
    - El bento ya tiene Changas, Guía, Vecinos y "¿Tenés que contratar?", y abajo hay una banda de changas, una franja de vecinos y una banda de la guía.
    - Wik Works aparece tres veces: el botón flotante, la tarjeta del bento y el botón al lado de "Ver todas".
    - "Lo que no te pasa en otros portales" y "Tu perfil hace el trabajo por vos" son dos bloques de explicación seguidos que dicen casi lo mismo que la banda final.
-   - *Arreglo:* que el bento absorba vecinos y contratar, sacar la franja de vecinos, compactar la guía, unir las dos explicaciones en una y mostrar la tarjeta de empleadores sólo en modo "Quiero contratar".
+   - *Arreglo:* que el bento absorba vecinos y contratar, sacar la franja de vecinos, compactar la guía y unir las dos explicaciones en una. La tarjeta "¿Tenés que contratar?" queda en modo "Busco trabajo", porque es el camino de las empresas que no tocan el interruptor, y se oculta en "Quiero contratar", donde repite el hero.
 3. **Cinta de rubros con movimiento reducido.** Con `prefers-reduced-motion` la cinta se apila y muestra **la lista dos veces**: es la copia oculta para el bucle, que queda visible. Resultado: un bloque lima de ~450 px con todos los rubros repetidos. Pasa a toda persona que tenga activada la reducción de movimiento en el celular. *Arreglo:* en ese modo, una sola fila deslizable con la copia oculta.
 4. **Detalle del aviso en celular: "Postularme" está después de toda la descripción.** Aparece recién a ~1.700 px. Además, el botón flotante de Wik Works tapa el texto. *Arreglo:* barra fija abajo con sueldo y "Postularme", y sacar el botón flotante en el detalle.
 5. **Pie de página de ~1.000 px en el celular, en todas las páginas.** Son tres columnas de enlaces apiladas, más los datos legales. *Arreglo:* enlaces en dos columnas y la leyenda de la Ley 25.326 más compacta. La leyenda es obligatoria y queda visible.
@@ -50,10 +50,19 @@ El sistema visual es bueno y propio: noche, lima, crema, malbec y Bricolage, con
 
 ## Estado (18/12/2026)
 
-Resueltos: 1 a 14 (salvo lo anotado abajo). Medidas con datos de demostración:
+Medidas con datos de demostración:
 - Home en celular: de 11.766 a 8.394 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
-- Las ofertas empiezan apenas termina el hero, a ~650 px en vez de ~4.000.
+- "Búsquedas abiertas" empieza a 906 px y la primera oferta a 1.087 px, justo después del hero. Antes estaba a ~3.700 px.
+- `/buscar`: el texto gris chico sobre el fondo de la tarjeta pasa de ~2,9:1 a ~5,2:1 de contraste en el peor caso (portada oscura). Ya llega a AA.
+
+Resueltos: 1, 3, 4, 5, 6, 7, 8 (también la etiqueta "Turnos online" de la ficha), 9, 10, 12, 13 y 16.
+
+A medias:
+- 2: Wik Works queda dos veces en la home (botón flotante y tarjeta del bento); se sacó el botón del encabezado de ofertas. El botón flotante ya no aparece en avisos, guía, vecinos ni empresas (14).
+- 11: la maqueta de la banda de CV es más baja en el celular; los tres pasos quedan como estaban.
 
 Pendientes:
-- 15: sigue habiendo dos `padding-top:0` en línea en la home.
+- 15: siguen dos `padding-top:0` en línea en la home.
 - El panel de empresa (pestañas sólo con íconos) queda para otra vuelta.
+
+Verificado: `npm test` en verde; sin scroll horizontal ni errores de consola en 375 y 1280 px. Se probó buscar, postularse de punta a punta (como visitante y con sesión), publicar, pedir turno, CV con IA y los filtros de vecinos.

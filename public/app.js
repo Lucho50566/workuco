@@ -890,6 +890,7 @@ function initApply(job) {
     btn.disabled = true; btn.textContent = 'Enviando…';
     try {
       await api(`/api/jobs/${job.id}/apply`, { method: 'POST', body: payload });
+      if (bar) bar.remove();
       modal.querySelector('.modal').innerHTML = `<div class="modal-success">
         <div class="success-ring">${icon('check', 30)}</div>
         <h2>Postulación enviada</h2>

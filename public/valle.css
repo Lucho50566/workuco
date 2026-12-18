@@ -2042,7 +2042,7 @@ select.input.input-sm, select.input-sm { padding-right: 32px; background-positio
 @media (max-width: 720px) {
   .job-row .side { flex-direction: column; align-items: flex-start; padding-right: 0; }
   .job-row .side .job-pay { text-align: left; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; }
-  .job-row .side .date { position: absolute; left: 73px; bottom: 26px; margin: 0; }
+  .job-row .side .date { position: absolute; left: 73px; right: 108px; bottom: 16px; min-height: 30px; display: flex; align-items: center; margin: 0; line-height: 1.25; }
   .job-row .badges { gap: 5px; }
   .job-row .badge { padding: 4px 9px; font-size: 12px; }
 }
