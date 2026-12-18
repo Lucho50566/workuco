@@ -301,9 +301,9 @@
     if (!band) return;
     try {
       const d = await api('/api/places?limit=4');
-      $('#guia-home-tiles').innerHTML = Object.entries(d.sections).map(([k, v]) => `<a class="guia-tile is-${esc(k)}" href="/guia?seccion=${esc(k)}">${sIcon(k, 24)}<strong>${esc(v.label)}</strong><small>${esc(v.categories.slice(0, 3).join(', '))}…</small></a>`).join('');
-      $('#guia-home-list').innerHTML = d.places.length ? d.places.map(placeCard).join('')
-        : '<p class="guia-home-empty">Sé de los primeros en aparecer: <a class="link-inline" href="/mi-perfil?tab=servicios">sumá tu oficio o tu comercio gratis</a>.</p>';
+      /* las secciones ya están en el bento de la portada: acá van sólo fichas reales; sin fichas, la banda no aparece */
+      if (!d.places.length) { band.hidden = true; return; }
+      $('#guia-home-list').innerHTML = d.places.map(placeCard).join('');
     } catch (_) { band.hidden = true; }
   }
 

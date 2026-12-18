@@ -1966,3 +1966,34 @@ select.input.input-sm, select.input-sm { padding-right: 32px; background-positio
   .tile, .tile-go, .ai-doc, .wik-card, .push-note, .tur-slots i { transition: none; }
   .tile:hover, .aiband-art:hover .ai-doc { transform: none; }
 }
+
+/* ---------- auditoría UX dic 2026: menos carga en celular ---------- */
+/* cinta de rubros: más fina en celular; con movimiento reducido, una sola fila deslizable (sin la copia del bucle) */
+@media (max-width: 600px) {
+  .marquee a { padding: 12px 16px; gap: 14px; font-size: 19px; }
+  .marquee a::after { width: 7px; height: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee { overflow-x: auto; scrollbar-width: none; }
+  .marquee::-webkit-scrollbar { display: none; }
+  .marquee-track { flex-wrap: nowrap; width: max-content; }
+  .marquee a[aria-hidden="true"] { display: none; }
+}
+/* portada en celular: cuatro ofertas, cuatro empresas y dos fichas; el resto está a un toque en "Ver todas" */
+@media (max-width: 640px) {
+  #featured-jobs > :nth-child(n+5), #companies-strip > :nth-child(n+5), #guia-home-list > :nth-child(n+3), #home-gigs > :nth-child(n+3) { display: none; }
+  .aiband-art { height: 300px; }
+  .ai-doc { left: 12%; width: 66%; }
+}
+/* pie de página: enlaces en dos columnas y la leyenda legal compacta (sigue visible: la pide la Ley 25.326) */
+@media (max-width: 600px) {
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 22px 16px; padding-top: 30px; padding-bottom: 22px; }
+  .footer-brand { grid-column: 1 / -1; }
+  .footer-col:last-child { grid-column: 1 / -1; columns: 2; column-gap: 16px; }
+  .footer-col:last-child h4 { column-span: all; }
+  .footer-col a { padding: 6px 0; }
+  .footer-bottom { padding-block: 14px; }
+  .footer-legal p { font-size: 10.5px; line-height: 1.45; }
+}
+/* en modo "Quiero contratar" la tarjeta para empleadores repite el hero */
+.home[data-role="employer"] .b-emp { display: none; }
