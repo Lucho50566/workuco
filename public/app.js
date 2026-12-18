@@ -2773,8 +2773,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadMeta().then((m) => {
       const on = !!(m.cvPro && m.cvPro.enabled) && !(state.user && state.user.role === 'company');
       $$('[data-cvpro]').forEach((el) => { el.hidden = !on; });
+      /* el precio sólo se muestra si de verdad se puede pagar (venta prendida y Mercado Pago conectado) */
+      const price = on && m.cvPro.canPay && Number(m.cvPro.price);
+      $$('[data-cvpro-price]').forEach((el) => {
+        el.hidden = !price;
+        if (price) $('[data-cvpro-amount]', el).textContent = `$ ${price.toLocaleString('es-AR')}`;
+      });
     }).catch(() => {});
   }
+  /* tarjeta "Avisos al celular": sólo si el servidor tiene las llaves de Web Push y el navegador los soporta */
+  $$('[data-push-feat]').forEach((el) => {
+    if (!pushSupported()) return;
+    api('/api/push/key').then((r) => { el.hidden = !(r && r.publicKey); }).catch(() => {});
+  });
   /* "Tus datos" en el perfil y en el panel de empresa */
   $$('[data-account-slot]').forEach((slot) => {
     const u = state.user;
