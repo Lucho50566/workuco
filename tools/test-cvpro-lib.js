@@ -11,9 +11,9 @@ function check(name, cond, extra = '') {
 }
 
 console.log('— Listas fijas —');
-check('2 diseños de una columna', cvpro.DESIGNS.join(',') === 'clasico,moderno');
-check('los diseños viejos se muestran en el más parecido', cvpro.normalizeCv({ design: 'campo' }, cvpro.allowedCorpus('')).design === 'moderno');
-check('6 colores con id y hex', cvpro.ACCENTS.length === 6 && cvpro.ACCENTS.every((a) => a.id && /^#[0-9a-f]{6}$/i.test(a.hex) && a.label));
+check('7 diseños: 2 sobrios y 5 con diseño', cvpro.DESIGNS.join(',') === 'clasico,moderno,banda,lateral,elegante,creativo,suave' && cvpro.DESIGN_GROUPS.sobrio.length === 2);
+check('los diseños viejos se muestran en el más parecido', cvpro.normalizeCv({ design: 'campo' }, cvpro.allowedCorpus('')).design === 'banda' && cvpro.normalizeCv({ design: 'creativo' }, cvpro.allowedCorpus('')).design === 'creativo');
+check('10 colores con id y hex', cvpro.ACCENTS.length === 10 && cvpro.ACCENTS.every((a) => a.id && /^#[0-9a-f]{6}$/i.test(a.hex) && a.label));
 check('15 controles de "lo que falta"', cvpro.CHECKS.length === 15 && cvpro.CHECKS.every((c) => c.id && c.label));
 check('10 secciones', cvpro.SECTIONS.length === 10 && cvpro.SECTIONS.includes('experiencia'));
 
@@ -32,7 +32,7 @@ check('puntaje negativo o texto queda en 0', cvpro.normalizeAnalysis({ score: -3
 console.log('— CV generado: listas fijas y anti-invención —');
 const corpus = cvpro.allowedCorpus('Trabajé en FINCA LOS NOGALES como podador', 'Escuela Técnica N° 4-118');
 const cv = cvpro.normalizeCv({
-  design: 'raro', accent: 'rosa', sections: ['resumen', 'resumen', 'hackeo', 'experiencia'],
+  design: 'raro', accent: 'fucsia', sections: ['resumen', 'resumen', 'hackeo', 'experiencia'],
   name: 'Juan Pérez', headline: 'x'.repeat(200), summary: 'Podador con experiencia.',
   experience: [
     { company: 'Bodega Inventada', role: 'CEO', bullets: ['Dirigí todo'] },

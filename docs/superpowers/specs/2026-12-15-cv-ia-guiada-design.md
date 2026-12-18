@@ -162,3 +162,9 @@ persona hace eso. No agrega requisitos que la persona no cumple.
   computadora y se pueda adjuntar a las postulaciones.
 - La charla la conduce el servidor con preguntas que propone la IA en el análisis, no un chat libre (menos costo,
   menos abuso, se puede probar).
+
+## Agregado 18/12/2026 · CV "con diseño"
+Pedido del dueño: una opción para que el CV quede más lindo si la persona lo prefiere, preguntando el estilo, con más opciones.
+- Antes de armar el CV se pregunta: **Sobrio** (Clásico, Moderno: una columna, lo mejor para sistemas automáticos) o **Con diseño** (Banda, Columna de color, Elegante, Creativo, Suave: más lindos para imprimir, entregar en mano o mandar por WhatsApp). Se elige un diseño puntual o "que elija la IA" dentro del grupo, uno de 10 colores y una nota de estilo opcional.
+- Lo que elige la persona manda sobre la IA (applyStyle); la nota sólo cambia diseño y tono, nunca agrega hechos, y no cuenta para el control anti-invención.
+- Todos los diseños son PDF con texto real; en Columna de color el texto se escribe primero la columna principal, para que se lea en orden. Aviso honesto en pantalla: los diseños con columna o fondos pueden leerse peor en sistemas automáticos de empresas grandes; en el Valle casi siempre lo lee una persona.

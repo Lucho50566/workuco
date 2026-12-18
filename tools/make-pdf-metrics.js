@@ -1,5 +1,5 @@
 /**
- * Genera lib/cvpdf-metrics.js: anchos de letra de Helvetica / Helvetica-Bold (iguales a Arial) para los caracteres
+ * Genera lib/cvpdf-metrics.js: anchos de letra de Helvetica / Helvetica-Bold (iguales a Arial) y Times para los caracteres
  * de WinAnsi (32–255). Se corre una sola vez en Windows: node tools/make-pdf-metrics.js
  */
 'use strict';
@@ -50,6 +50,9 @@ const src = `/* Generado por tools/make-pdf-metrics.js: anchos (1/1000 em) de lo
 module.exports = {
   regular: ${JSON.stringify(widths(path.join(F, 'arial.ttf')))},
   bold: ${JSON.stringify(widths(path.join(F, 'arialbd.ttf')))},
+  /* Times-Roman / Times-Bold (iguales a Times New Roman), para el diseño Elegante */
+  times: ${JSON.stringify(widths(path.join(F, 'times.ttf')))},
+  timesBold: ${JSON.stringify(widths(path.join(F, 'timesbd.ttf')))},
   /* WinAnsi 128–159 → Unicode */
   win: ${JSON.stringify(WIN)},
 };

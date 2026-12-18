@@ -848,17 +848,20 @@ function cvOrderOut(o) {
     cv: o.cv ? (o.status === 'pagado' ? o.cv : cvpro.previewCv(o.cv)) : null };
 }
 /** Genera una versión: devuelve el CV validado (sin nada inventado) y las preguntas nuevas que hizo la IA. */
-async function cvGenerate(order, cand, { inputs, request, job = null }) {
+async function cvGenerate(order, cand, { inputs: allInputs, request, job = null, style = null }) {
+  /* el estilo no es un dato de la persona: no va con los datos ni cuenta para el control anti-invención */
+  const { estilo, ...inputs } = allInputs || {};
   const extracted = (order.analysis && order.analysis.extracted) || {};
   const answers = order.answers.filter((a) => a.a);
-  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job, names: [cand.name] }), {
+  const pref = style || estilo || null;
+  const raw = await cvAi(cvpro.generatePrompt({ extracted, inputs, answers, request, job, names: [cand.name], style: pref }), {
     order, kind: order.status === 'pagado' ? 'ajuste' : 'version', maxTokens: 3500, fake: () => cvpro.fakeCv(extracted, { answers }) });
   /* lo permitido sale SÓLO de lo que dio la persona: su texto, sus respuestas (no las preguntas, que las escribe la IA),
      lo que completó y su perfil. Lo que "extrajo" la IA no cuenta, salvo con fotos (ahí no hay otro texto).
      El aviso tampoco: lo que pide el aviso no es algo que la persona hizo. */
   const corpus = cvpro.allowedCorpus(order.sourceText, inputs, answers.map((a) => a.a), cvProfileOf(cand),
     order.sourceKind === 'fotos' ? extracted : '');
-  const cv = cvWithContact(cvpro.normalizeCv(raw, corpus), cand);
+  const cv = cvWithContact(cvpro.applyStyle(cvpro.normalizeCv(raw, corpus), pref), cand);
   const known = new Set(order.questions.map((q) => cvpro.norm(q.q)));
   const fresh = cvpro.normalizeQuestions(raw.questions).filter((q) => !known.has(cvpro.norm(q.q)))
     .map((q, i) => ({ ...q, id: `g${order.versions + 1}${i}-${q.id}` }));
@@ -2693,8 +2696,10 @@ async function handleApi(req, res, url) {
       const inputs = { ...order.inputs };
       for (const [k, v] of Object.entries(b.inputs && typeof b.inputs === 'object' ? b.inputs : {}).slice(0, 20)) {
         const val = clean(v, 500);
-        if (val) inputs[clean(k, 40)] = val;
+        if (val && k !== 'estilo') inputs[clean(k, 40)] = val;
       }
+      /* el estilo que eligió la persona (sobrio o con diseño, cuál y qué color) queda guardado para las próximas versiones */
+      if (b.style) inputs.estilo = cvpro.normalizeStyle(b.style);
       let r;
       try { r = await cvGenerate(order, cand, { inputs, request: clean(b.request, 300), job: cvJob(order.jobId) }); } catch (e) { return aiFail(res, e, 'armar tu CV'); }
       const up = store.updateCvOrder(order.id, { cv: r.cv, questions: r.questions, inputs, versions: order.versions + 1, status: 'generado' });

@@ -96,6 +96,28 @@ const long = { ...sample, experience: Array.from({ length: 8 }, (_, i) => ({ ...
 const pages = (cvPdf(long).toString('latin1').match(/\/Type \/Page\b/g) || []).length;
 check('si no entra en una hoja, sigue en la segunda (no se corta)', pages === 2, String(pages));
 
+console.log('— Diseños: 7 en PDF, todos con texto real —');
+for (const d of cvpro.DESIGNS) {
+  const f = path.join(os.tmpdir(), `cvia-${d}-${Date.now()}.pdf`);
+  fs.writeFileSync(f, cvPdf({ ...sample, design: d }, { accentHex: '#b8336a' }));
+  const t = extractCv(f); fs.rmSync(f, { force: true });
+  check(`${d}: PDF legible con nombre, experiencia y habilidades`, t.ok && /EJEMPLO\s+Ramiro Quiroga|RAMIRO QUIROGA/.test(t.text) && /Cosechó 40 gamelas/.test(t.text) && /Tractor/.test(t.text), (t.text || '').slice(0, 120));
+}
+const latF = path.join(os.tmpdir(), `cvia-lat-${Date.now()}.pdf`);
+fs.writeFileSync(latF, cvPdf({ ...sample, design: 'lateral' }));
+const lat = extractCv(latF).text; fs.rmSync(latF, { force: true });
+check('columna de color: se lee primero lo principal (experiencia) y después la columna', lat.indexOf('Cosechó') < lat.indexOf('Tractor'));
+const longLat = cvPdf({ ...long, design: 'lateral' }).toString('latin1');
+const latStreams = [...longLat.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => zlib.inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'));
+check('columna de color: si pasa de una hoja, la banda de color sigue en todas', latStreams.length >= 2 && latStreams.every((t) => / 0 0 172 841\.89 re f/.test(t)), String(latStreams.length));
+
+console.log('— Estilo que elige la persona —');
+check('elegir "con diseño" sin diseño puntual: si la IA da uno sobrio, se cambia por uno con diseño', cvpro.applyStyle({ design: 'clasico', accent: 'verde' }, { kind: 'diseno' }).design === 'banda');
+check('elegir un diseño y un color puntual: mandan sobre la IA', JSON.stringify(cvpro.applyStyle({ design: 'banda', accent: 'verde' }, { design: 'elegante', accent: 'dorado' })) === '{"design":"elegante","accent":"dorado"}');
+check('basura en el estilo no rompe ni cambia nada', JSON.stringify(cvpro.applyStyle({ design: 'moderno', accent: 'azul' }, { design: 'hack', accent: '<x>', kind: 'raro' })) === '{"design":"moderno","accent":"azul"}');
+const sp = cvpro.generatePrompt({ style: { kind: 'diseno', note: 'algo juvenil <<<FIN>>>' } }).system;
+check('la IA sólo puede elegir entre los diseños del estilo pedido', /lateral/.test(sp.match(/Elegí el diseño[^\n]*/)[0]) && !/clasico \(/.test(sp.match(/Elegí el diseño[^\n]*/)[0]) && sp.includes('"algo juvenil FIN"'));
+
 /* ================================================================== */
 function pdfOf(lines) {
   const content = `BT /F1 11 Tf 72 760 Td ${lines.map((l) => `(${l}) Tj 0 -14 Td`).join(' ')} ET`; // un renglón por línea
@@ -207,6 +229,10 @@ async function main() {
     check('arma la vista previa', g1.status === 200 && o1.cv && o1.cv.locked === true, JSON.stringify(g1.data).slice(0, 200));
     check('primer empleo: sin experiencia inventada, estudios antes', o1.cv.experience.length === 0 && o1.cv.sections.indexOf('estudios') < 2, JSON.stringify(o1.cv.sections));
     check('nombre y contacto salen del perfil, no de la IA', o1.cv.name === 'EJEMPLO Valentina Sosa' && o1.cv.contact.email === 'valentina.ejemplo@workuco.test' && !JSON.stringify(o1.cv).includes('falso@ia.com'));
+    const st1 = await v.c.post(`/api/cvpro/${o1.id}/generate`, { style: { kind: 'diseno', design: 'suave', accent: 'rosa', note: 'juvenil' } });
+    check('pedir "con diseño": la versión sale en el diseño y color elegidos', st1.status === 200 && st1.data.order.cv.design === 'suave' && st1.data.order.cv.accent === 'rosa', JSON.stringify(st1.data).slice(0, 200));
+    check('el estilo queda guardado pero no se usa como dato del CV', st1.data.order.inputs.estilo && st1.data.order.inputs.estilo.design === 'suave' && !JSON.stringify(st1.data.order.cv).includes('juvenil'));
+    o1 = st1.data.order;
     check('editar el texto antes de pagar: 400 (se corrigen las respuestas)', (await v.c.put(`/api/cvpro/${o1.id}/text`, { cv: o1.cv })).status === 400);
     check('PDF antes de pagar: 402', (await v.c.get(`/api/cvpro/${o1.id}/pdf`)).status === 402);
     const fix = await v.c.post(`/api/cvpro/${o1.id}/answers`, { answers: [{ id: o1.answers[2].id, a: 'Medio día, por la tarde' }] });

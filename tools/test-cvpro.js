@@ -11,6 +11,7 @@ const path = require('path');
 const os = require('os');
 const zlib = require('zlib');
 const crypto = require('crypto');
+const cvpro = require('../lib/cvpro');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = 4646;
@@ -149,7 +150,7 @@ async function main() {
     console.log('— Versiones y vista previa —');
     const g1 = await ana.post(`/api/cvpro/${order.id}/generate`, { inputs: { idiomas: 'Inglés básico' } });
     const cv1 = g1.data.order && g1.data.order.cv;
-    check('genera un CV con diseño de la lista', g1.status === 200 && cv1 && ['clasico', 'moderno'].includes(cv1.design), JSON.stringify(g1.data).slice(0, 300));
+    check('genera un CV con diseño de la lista', g1.status === 200 && cv1 && cvpro.DESIGNS.includes(cv1.design), JSON.stringify(g1.data).slice(0, 300));
     check('la vista previa viene recortada', cv1 && cv1.locked === true && g1.data.order.status === 'generado');
     check('no trae empresas inventadas', cv1 && cv1.experience.every((x) => /Nogales|Altamira/.test(x.company)));
     check('la segunda experiencia no trae sus tareas completas', cv1 && (cv1.experience[1] ? cv1.experience[1].bullets.length <= 2 : true));

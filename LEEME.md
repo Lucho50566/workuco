@@ -435,7 +435,7 @@ la persona sube su CV (PDF o fotos), usa su perfil o lo **arma desde cero** con 
 análisis, y la IA le **pregunta de a una cosa lo que falta** (con respuestas rápidas). Ve una **vista previa** del CV
 nuevo. Pagando (por defecto **$ 2.000**, con Mercado Pago) recibe el **PDF** (generado en el servidor, texto real, una
 columna), edita todo el texto, tiene **5 ajustes con IA** (por ejemplo adaptarlo a un aviso: `/cv-pro?aviso=<id>`) y
-lo puede **usar en sus postulaciones** (pasa a ser el CV de su perfil). Diseño e investigación:
+lo puede **usar en sus postulaciones** (pasa a ser el CV de su perfil). Antes de armarlo elige el **estilo**: *Sobrio* (Clásico o Moderno, una columna, lo mejor para sistemas automáticos) o *Con diseño* (Banda, Columna de color, Elegante, Creativo o Suave, para imprimir o mandar por WhatsApp), el diseño puntual o "que elija la IA", y uno de 10 colores; lo puede cambiar después. Diseño e investigación:
 `docs/superpowers/specs/2026-12-15-cv-ia-guiada-design.md`.
 
 - **IA (sólo variables del servidor, nunca en el repo):**

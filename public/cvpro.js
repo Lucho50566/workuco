@@ -6,8 +6,23 @@
   const W = window.WK;
   const { $, $$, api, esc, toast, icon } = W;
 
-  const DESIGNS = [['clasico', 'Clásico'], ['moderno', 'Moderno']];
-  const ACCENTS = { verde: '#0a8263', malbec: '#7a1f4d', azul: '#1f4e79', terracota: '#b5521b', grafito: '#2d2d2d', uva: '#5b4fa3' };
+  /* sobrios: una columna, lo mejor para sistemas automáticos; con diseño: más lindos para imprimir o mandar por WhatsApp */
+  const GROUPS = {
+    sobrio: { label: 'Sobrio', sub: 'Lo mejor si lo mandás por mail o a empresas grandes: lo leen bien los sistemas automáticos.', designs: [['clasico', 'Clásico'], ['moderno', 'Moderno']] },
+    diseno: { label: 'Con diseño', sub: 'Más lindo para imprimir, entregar en mano o mandar por WhatsApp.', designs: [['banda', 'Banda'], ['lateral', 'Columna de color'], ['elegante', 'Elegante'], ['creativo', 'Creativo'], ['suave', 'Suave']] },
+  };
+  const DESIGNS = [...GROUPS.sobrio.designs, ...GROUPS.diseno.designs];
+  const ACCENTS = { verde: '#0a8263', malbec: '#7a1f4d', azul: '#1f4e79', terracota: '#b5521b', grafito: '#2d2d2d', uva: '#5b4fa3',
+    petroleo: '#0e5e6f', rosa: '#b8336a', naranja: '#d9622b', dorado: '#9a7404' };
+  const SIDE = ['habilidades', 'idiomas', 'cursos', 'disponibilidad', 'referencias'];
+  const initials = (n) => String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+  /* CV de muestra para las miniaturas de la galería (no es de nadie) */
+  const SAMPLE = { sections: ['resumen', 'experiencia', 'estudios', 'habilidades', 'idiomas'], name: 'Nombre Apellido', headline: 'Puesto que buscás',
+    contact: { phone: '2622 000000', email: 'tu@mail.com', locality: 'Valle de Uco' }, summary: 'Dos o tres líneas con lo más fuerte de tu experiencia y lo que sabés hacer bien.',
+    experience: [{ role: 'Puesto', company: 'Empresa', from: '2023', to: 'actual', bullets: ['Una tarea o un logro concreto', 'Otra tarea importante'] },
+      { role: 'Otro puesto', company: 'Otra empresa', from: '2021', to: '2023', bullets: ['Lo que hacías ahí'] }],
+    education: [{ title: 'Secundario completo', institution: 'Escuela', year: '2020' }], skills: ['Habilidad', 'Otra', 'Una más'], languages: [{ name: 'Español', level: 'nativo' }],
+    courses: [], achievements: [], volunteering: [], availability: '', references: '' };
   const LOCK = '▇▇▇▇▇▇▇▇▇▇▇▇';
   const TITLES = { resumen: 'Perfil', experiencia: 'Experiencia', estudios: 'Estudios', habilidades: 'Habilidades', idiomas: 'Idiomas',
     cursos: 'Cursos y capacitaciones', logros: 'Logros', voluntariado: 'Voluntariado y actividades', disponibilidad: 'Disponibilidad', referencias: 'Referencias' };
@@ -29,9 +44,9 @@
       case 'estudios': return cv.education.length ? `<section class="cvp-sec">${h}${cv.education.map((e) => `<div class="cvp-item">
           <div class="cvp-item-top"><strong>${esc(e.title || e.institution)}</strong>${e.year ? `<span class="cvp-date">${esc(e.year)}</span>` : ''}</div>
           ${e.title ? `<div class="cvp-org">${esc(e.institution)}</div>` : ''}</div>`).join('')}${lockLine}</section>` : '';
-      case 'habilidades': return cv.skills.length ? `<section class="cvp-sec">${h}<p class="cvp-inline">${cv.skills.map(esc).join('  ·  ')}</p>${lockLine}</section>` : '';
+      case 'habilidades': return cv.skills.length ? `<section class="cvp-sec">${h}<p class="cvp-inline cvp-skills">${cv.skills.map((x) => `<span>${esc(x)}</span>`).join('<i class="cvp-sep">  ·  </i>')}</p>${lockLine}</section>` : '';
       case 'idiomas': return cv.languages.length ? `<section class="cvp-sec">${h}<p class="cvp-inline">${cv.languages.map((l) => esc(l.level ? `${l.name}: ${l.level}` : l.name)).join('  ·  ')}</p></section>` : '';
-      case 'cursos': return cv.courses.length ? `<section class="cvp-sec">${h}<ul>${cv.courses.map(bullet).join('')}</ul>${lockLine}</section>` : '';
+      case 'cursos': return cv.courses.length ? `<section class="cvp-sec">${h.replace('Cursos y capacitaciones', s === 'cursos' && cv.design === 'lateral' ? 'Cursos' : 'Cursos y capacitaciones')}<ul>${cv.courses.map(bullet).join('')}</ul>${lockLine}</section>` : '';
       case 'logros': return cv.achievements.length ? `<section class="cvp-sec">${h}<ul>${cv.achievements.map(bullet).join('')}</ul>${lockLine}</section>` : '';
       case 'voluntariado': return cv.volunteering.length ? `<section class="cvp-sec">${h}<ul>${cv.volunteering.map(bullet).join('')}</ul></section>` : '';
       case 'disponibilidad': return cv.availability ? `<section class="cvp-sec">${h}<p>${esc(cv.availability)}</p></section>` : '';
@@ -43,12 +58,24 @@
     const c = cv.contact || {};
     const contact = [c.phone, c.email, c.locality, c.extra].filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('');
     const design = DESIGNS.some(([d]) => d === cv.design) ? cv.design : 'clasico';
-    return `<article class="cvp-sheet" data-design="${design}" style="--cvp-accent:${ACCENTS[cv.accent] || ACCENTS.verde}">
-      ${cv.locked ? '<div class="cvp-water" aria-hidden="true"><span>Vista previa · WorkUco</span><span>Vista previa · WorkUco</span><span>Vista previa · WorkUco</span></div>' : ''}
+    const name = cv.name || 'Tu nombre';
+    const water = cv.locked ? '<div class="cvp-water" aria-hidden="true"><span>Vista previa · WorkUco</span><span>Vista previa · WorkUco</span><span>Vista previa · WorkUco</span></div>' : '';
+    const open = `<article class="cvp-sheet" data-design="${design}" style="--cvp-accent:${ACCENTS[cv.accent] || ACCENTS.verde}">${water}`;
+    const nameHtml = design === 'creativo' ? `<span class="cvp-first">${esc(name.split(/\s+/)[0])}</span> ${esc(name.split(/\s+/).slice(1).join(' '))}` : esc(name);
+    const title = cv.headline ? `<p class="cvp-title">${esc(cv.headline)}</p>` : '';
+    if (design === 'lateral') {
+      return `${open}<div class="cvp-lat">
+        <div class="cvp-main"><header class="cvp-head"><h2 class="cvp-name">${nameHtml}</h2>${title}</header>
+          ${cv.sections.filter((s) => !SIDE.includes(s)).map((s) => sectionHtml(s, cv)).join('')}</div>
+        <aside class="cvp-side"><div class="cvp-mono">${esc(initials(name))}</div>
+          ${contact ? `<section class="cvp-sec"><h3 class="cvp-h">Contacto</h3><ul class="cvp-contact">${contact}</ul></section>` : ''}
+          ${cv.sections.filter((s) => SIDE.includes(s)).map((s) => sectionHtml(s, cv)).join('')}</aside></div></article>`;
+    }
+    return `${open}
       <header class="cvp-head">
-        <h2 class="cvp-name">${esc(cv.name || 'Tu nombre')}</h2>
-        ${cv.headline ? `<p class="cvp-title">${esc(cv.headline)}</p>` : ''}
-        ${contact ? `<ul class="cvp-contact">${contact}</ul>` : ''}
+        ${design === 'suave' ? `<div class="cvp-mono">${esc(initials(name))}</div>` : ''}
+        <div class="cvp-head-txt"><h2 class="cvp-name">${nameHtml}</h2>${title}
+        ${contact ? `<ul class="cvp-contact">${contact}</ul>` : ''}</div>
       </header>
       ${cv.sections.map((s) => sectionHtml(s, cv)).join('')}
     </article>`;
@@ -284,11 +311,24 @@
     </div>`;
   }
 
+  /* miniatura de un diseño: el CV de muestra (o el de la persona) a escala */
+  function thumb(id, label, { on = false, cv = SAMPLE, accent = 'verde' } = {}) {
+    return `<button type="button" class="cvp-thumb${on ? ' is-on' : ''}" data-design="${id}" aria-pressed="${on}">
+      <span class="cvp-thumb-page" aria-hidden="true">${cvHtml({ ...cv, locked: false, design: id, accent })}</span><b>${label}</b></button>`;
+  }
+  function accentsHtml(current) {
+    return `<div class="cvp-accents">${Object.entries(ACCENTS).map(([id, hx]) => `<button type="button" class="cvp-dot${current === id ? ' is-on' : ''}" data-accent="${id}" style="background:${hx}" aria-label="Color ${id}" aria-pressed="${current === id}"></button>`).join('')}</div>`;
+  }
   function stylePicker(cv) {
+    const sample = { ...SAMPLE, name: cv.name || SAMPLE.name, headline: cv.headline || SAMPLE.headline };
     return `<div class="cvp-style">
-      <div><span class="cvp-lbl">Diseño</span><div class="cvp-designs">${DESIGNS.map(([id, label]) => `<button type="button" class="cvp-chip${cv.design === id ? ' is-on' : ''}" data-design="${id}">${label}</button>`).join('')}</div></div>
-      <div><span class="cvp-lbl">Color ${cv.design === 'clasico' ? '<small class="soft-text">(se ve en el diseño Moderno)</small>' : ''}</span><div class="cvp-accents">${Object.entries(ACCENTS).map(([id, hex]) => `<button type="button" class="cvp-dot${cv.accent === id ? ' is-on' : ''}" data-accent="${id}" style="background:${hex}" aria-label="Color ${id}"></button>`).join('')}</div></div>
+      ${Object.values(GROUPS).map((g) => `<div><span class="cvp-lbl">${g.label}</span><small class="cvp-group-sub">${g.sub}</small>
+        <div class="cvp-thumbs">${g.designs.map(([id, label]) => thumb(id, label, { on: cv.design === id, cv: sample, accent: cv.accent })).join('')}</div></div>`).join('')}
+      <div><span class="cvp-lbl">Color ${cv.design === 'clasico' ? '<small class="soft-text">(el Clásico va en gris; el color se ve en los demás)</small>' : ''}</span>${accentsHtml(cv.accent)}</div>
     </div>`;
+  }
+  function scaleThumbs(scope) {
+    $$('.cvp-thumb-page', scope).forEach((p) => { const sh = p.firstElementChild; if (sh) sh.style.zoom = String(p.clientWidth / (210 * (96 / 25.4))); });
   }
 
   /* Paso 1: análisis + charla (antes de la primera versión) */
@@ -304,12 +344,32 @@
     chat.say('¡Gracias! Ya tengo lo necesario. Si querés sumar algo más, escribilo abajo; si no, armamos tu CV.');
     chat.ready.hidden = false;
     chat.ready.innerHTML = `<label class="field"><span>¿Algo más? <small>(opcional)</small></span><textarea class="input" id="cvp-extra" rows="2" maxlength="600" placeholder="Ej.: también sé manejar tractor; tengo el carnet de manipulador de alimentos"></textarea></label>
-      <label class="field"><span>¿Algún pedido de estilo? <small>(opcional)</small></span><input class="input" id="cvp-req" maxlength="300" placeholder="Ej.: más formal, que sea corto"></label>
+      <div class="cvp-ask-style" id="cvp-ask-style">
+        <span class="cvp-lbl">¿Cómo querés que se vea tu CV?</span>
+        <div class="cvp-kinds" role="radiogroup" aria-label="Estilo del CV">${Object.entries(GROUPS).map(([k, g], i) => `<label class="cvp-src-opt"><input type="radio" name="cvp-kind" value="${k}" ${i === 0 ? 'checked' : ''}><span><b>${g.label}</b><small>${g.sub}</small></span></label>`).join('')}</div>
+        <div id="cvp-kind-designs"></div>
+        <span class="cvp-lbl">Color</span>${accentsHtml('')}
+        <label class="field"><span>¿Algo más del estilo? <small>(opcional)</small></span><input class="input" id="cvp-req" maxlength="160" placeholder="Ej.: más formal, más juvenil, que sea corto"></label>
+      </div>
       <button class="btn btn-primary btn-lg" type="button" id="cvp-gen-btn">${icon('sparkles', 18)} Armar mi CV</button>`;
+    const style = { kind: 'sobrio', design: '', accent: '' };
+    const box = $('#cvp-ask-style');
+    const drawDesigns = () => {
+      const g = GROUPS[style.kind];
+      $('#cvp-kind-designs').innerHTML = `<div class="cvp-thumbs"><button type="button" class="cvp-thumb cvp-thumb-ai${style.design ? '' : ' is-on'}" data-design="" aria-pressed="${!style.design}"><span class="cvp-thumb-page cvp-thumb-auto">${icon('sparkles', 22)}<small>La IA elige el que mejor te queda</small></span><b>Que elija la IA</b></button>${g.designs.map(([id, label]) => thumb(id, label, { on: style.design === id, accent: style.accent || (style.kind === 'sobrio' ? 'grafito' : 'verde') })).join('')}</div>`;
+      scaleThumbs(box);
+    };
+    drawDesigns();
+    box.addEventListener('change', (e) => { if (e.target.name === 'cvp-kind') { style.kind = e.target.value; style.design = ''; drawDesigns(); } });
+    box.addEventListener('click', (e) => {
+      const d = e.target.closest('[data-design]'); const c = e.target.closest('[data-accent]');
+      if (d) { style.design = d.dataset.design; drawDesigns(); }
+      if (c) { style.accent = style.accent === c.dataset.accent ? '' : c.dataset.accent; $$('[data-accent]', box).forEach((b) => { const on = b.dataset.accent === style.accent; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }); drawDesigns(); }
+    });
     $('#cvp-gen-btn').addEventListener('click', async (e) => {
       const extra = $('#cvp-extra').value.trim();
       if (extra) { try { await api(`/api/cvpro/${o.id}/answers`, { method: 'POST', body: { answers: [{ id: 'extra', a: extra }] } }); } catch (err) { toast(err.message, 'err'); return; } }
-      await generate(o, { request: $('#cvp-req').value.trim() }, e.currentTarget);
+      await generate(o, { style: { ...style, note: $('#cvp-req').value.trim() } }, e.currentTarget);
     });
   }
 
@@ -390,7 +450,8 @@
         ${analysisHtml(o.analysis, { compact: true })}
       </aside>
     </div>`;
-    fitSheet($('.cvp-sheet'));
+    fitSheet($('.cvp-stage .cvp-sheet'));
+    scaleThumbs($('.cvp-style'));
     /* lo que todavía falta: la IA lo pide antes de la próxima versión */
     if (o.pending.length && (paid ? o.rewritesLeft : left) > 0) {
       const chat = mountChat($('#cvp-side-talk'), { title: 'Para que quede mejor', sub: `Me faltan ${o.pending.length === 1 ? 'un dato' : `${o.pending.length} datos`}` });
