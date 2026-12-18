@@ -2012,5 +2012,29 @@ select.input.input-sm, select.input-sm { padding-right: 32px; background-positio
   body[data-page="job"] .site-footer { padding-bottom: 76px; }
 }
 @media (prefers-reduced-motion: reduce) { .apply-sticky { transition: none; } }
+/* buscar: primero el buscador; cantidad, orden y Wik Works en una fila chica arriba de los resultados */
+.search-page-head { margin-bottom: 14px; }
+.results-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 6px 0 14px; }
+.results-bar .results-count { margin: 0; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.results-bar .search-sort { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.results-bar .search-sort .input { min-height: 40px; width: auto; padding-block: 6px; font-size: 14px; }
+@media (max-width: 600px) {
+  .results-bar .search-sort { flex: 1 1 100%; }
+  .results-bar .search-sort .input { flex: 1; min-width: 0; }
+}
+/* buscar: el fondo desenfocado queda como un tinte del aviso, no como una mancha que le baja el contraste al texto */
+.job-row-cover { opacity: .55; }
+.job-row:has(.job-row-cover) .job-row-main { background: linear-gradient(100deg, rgba(255, 253, 248, .94) 0%, rgba(255, 253, 248, .86) 55%, rgba(255, 253, 248, .7) 100%); }
+@media (max-width: 760px) {
+  .job-row:has(.job-row-cover) .job-row-main { background: linear-gradient(180deg, rgba(255, 253, 248, .93) 0%, rgba(255, 253, 248, .84) 100%); }
+}
 /* en modo "Quiero contratar" la tarjeta para empleadores repite el hero */
 .home[data-role="employer"] .b-emp { display: none; }
+/* buscar en celular: sueldo alineado con el título y la fecha en la misma línea que guardar/compartir */
+@media (max-width: 720px) {
+  .job-row .side { flex-direction: column; align-items: flex-start; padding-right: 0; }
+  .job-row .side .job-pay { text-align: left; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; }
+  .job-row .side .date { position: absolute; left: 73px; bottom: 26px; margin: 0; }
+  .job-row .badges { gap: 5px; }
+  .job-row .badge { padding: 4px 9px; font-size: 12px; }
+}

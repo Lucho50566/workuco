@@ -15,19 +15,7 @@
 <main class="container search-page">
   <div class="search-page-head">
     <div>
-      
       <h1>Encontrá tu próximo trabajo</h1>
-      <p class="results-count" id="results-count">Cargando ofertas…</p>
-    </div>
-    <div class="search-sort">
-      <a class="btn btn-night btn-sm" href="/flyers">{{ICON_IMAGE}} Wik Works</a>
-      <label for="f-sort" class="sr-only">Ordenar</label>
-      <select class="input" id="f-sort">
-        <option value="recent">Más recientes primero</option>
-        <option value="match" data-candidate-only hidden>Más compatibles conmigo</option>
-        <option value="salary">Mejor pagas primero</option>
-        <option value="old">Más antiguas primero</option>
-      </select>
     </div>
   </div>
 
@@ -66,6 +54,20 @@
       <button class="btn btn-night btn-sm" type="button" id="save-alert" hidden>{{ICON_CLOCK}} Avisarme de búsquedas como esta</button>
       <a class="btn btn-outline btn-sm" href="/acceder?rol=empleado&amp;next=/buscar" id="alert-login" hidden>Ingresá para crear una alerta</a>
     </div>
+  </div>
+
+  <div class="results-bar">
+  <p class="results-count" id="results-count">Cargando ofertas…</p>
+  <div class="search-sort">
+    <a class="btn btn-night btn-sm" href="/flyers">{{ICON_IMAGE}} Wik Works</a>
+    <label for="f-sort" class="sr-only">Ordenar</label>
+    <select class="input" id="f-sort">
+      <option value="recent">Más recientes primero</option>
+      <option value="match" data-candidate-only hidden>Más compatibles conmigo</option>
+      <option value="salary">Mejor pagas primero</option>
+      <option value="old">Más antiguas primero</option>
+    </select>
+  </div>
   </div>
 
   <div class="results-list" id="results" aria-live="polite"></div>
