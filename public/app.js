@@ -806,7 +806,13 @@ async function initJob() {
           <p class="soft-text"><strong>¿Es tu empresa?</strong> ${contactWaUrl ? `<a class="link-inline" href="${esc(contactWaUrl)}?text=${encodeURIComponent(`Hola, soy de la empresa del aviso "${job.title}" en WorkUco`)}" target="_blank" rel="noopener">Escribinos</a>` : '<a class="link-inline" href="/contacto">Escribinos</a>'} y lo administrás vos o lo borramos.</p></div>` : ''}
         ${job.companyDescription ? `<div class="aside-card"><h3>Sobre la empresa</h3><p class="soft-text">${esc(job.companyDescription)}</p><a class="link-arrow" href="/empresa/${job.companyId}">Ver perfil de la empresa ${icon('arrow', 15)}</a></div>` : ''}
       </aside>
-    </div>`;
+    </div>
+    ${canApply && !applied ? `<div class="apply-sticky" data-apply-sticky>
+      <div class="apply-sticky-pay">${job.salaryMin > 0
+        ? `<b>${esc(nbMoney(String(job.salaryLabel || '').replace(/ por (mes|día|hora)$/, '')))}</b><span>${esc(PERIOD_WORD[job.salaryPeriod] || '')}</span>`
+        : `<b>${esc(job.title)}</b><span>${esc(job.companyName || '')}</span>`}</div>
+      <button class="btn btn-primary" type="button" data-open-apply>Postularme ${icon('arrow', 17)}</button>
+    </div>` : ''}`;
 
     setupCarousel($('[data-carousel]', view));
     setupFlyerRail($('.detail-flyers', view));
@@ -854,6 +860,12 @@ function initApply(job) {
   const open = () => { modal.hidden = false; document.body.style.overflow = 'hidden'; setTimeout(() => ($('#a-message') || $('#a-name')).focus(), 80); };
   const close = () => { modal.hidden = true; document.body.style.overflow = ''; };
   $('#open-apply').addEventListener('click', open);
+  /* barra fija en celular: se ve mientras el botón de la columna no está en pantalla */
+  const bar = $('[data-apply-sticky]');
+  if (bar) {
+    $('[data-open-apply]', bar).addEventListener('click', open);
+    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => bar.classList.toggle('is-away', e.isIntersecting)).observe($('#open-apply'));
+  }
   $$('[data-close-modal]', modal).forEach((b) => b.addEventListener('click', close));
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
@@ -2697,7 +2709,7 @@ function setupReveal() {
 const WIK_KEY = 'wk_wik_btn';
 const WIK_SEEN = 'wk_wik_seen';
 /* páginas donde estorbaría: el propio Wik Works, herramientas, formularios y fichas con barra abajo */
-const WIK_SKIP = new Set(['flyers', 'panel', 'admin', 'publish', 'auth', 'claim', 'claim-place', 'reset', 'place', 'cv', 'cvpro']);
+const WIK_SKIP = new Set(['flyers', 'panel', 'admin', 'publish', 'auth', 'claim', 'claim-place', 'reset', 'place', 'cv', 'cvpro', 'job', 'guide', 'vecinos', 'companies', 'company']);
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* modo privado: no se recuerda */ } };
 function setupWikFab(page) {

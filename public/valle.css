@@ -1995,5 +1995,22 @@ select.input.input-sm, select.input-sm { padding-right: 32px; background-positio
   .footer-bottom { padding-block: 14px; }
   .footer-legal p { font-size: 10.5px; line-height: 1.45; }
 }
+/* detalle del aviso: barra fija para postularse sin bajar hasta el final (sólo celular) */
+.apply-sticky { display: none; }
+@media (max-width: 860px) {
+  .apply-sticky {
+    display: flex; align-items: center; gap: 12px; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(255, 253, 248, .97);
+    border-top: 1px solid var(--line); box-shadow: 0 -10px 30px -18px rgba(11, 22, 18, .35);
+    transition: transform .25s var(--ease-out, ease);
+  }
+  .apply-sticky.is-away { transform: translateY(110%); }
+  .apply-sticky-pay { min-width: 0; flex: 1; display: grid; line-height: 1.15; }
+  .apply-sticky-pay b { font: 800 17px/1.1 var(--font-display); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apply-sticky-pay span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apply-sticky .btn { flex: none; min-height: 48px; padding-inline: 20px; }
+  body[data-page="job"] .site-footer { padding-bottom: 76px; }
+}
+@media (prefers-reduced-motion: reduce) { .apply-sticky { transition: none; } }
 /* en modo "Quiero contratar" la tarjeta para empleadores repite el hero */
 .home[data-role="employer"] .b-emp { display: none; }
