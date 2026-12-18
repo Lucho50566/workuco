@@ -51,18 +51,14 @@ El sistema visual es bueno y propio: noche, lima, crema, malbec y Bricolage, con
 ## Estado (18/12/2026)
 
 Medidas con datos de demostración:
-- Home en celular: de 11.766 a 8.097 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
+- Home en celular: de 11.766 a 8.022 px (con sesión, de 13.066 a 9.361). En escritorio, de 7.646 a 6.162 px.
 - "Búsquedas abiertas" empieza a 906 px y la primera oferta a 1.087 px, justo después del hero. Antes estaba a ~3.700 px.
 - `/buscar`: el texto gris chico sobre el fondo de la tarjeta pasa de ~2,9:1 a ~5,2:1 de contraste en el peor caso (portada oscura). Ya llega a AA.
 
-Resueltos: 1, 3, 4, 5, 6, 7, 8 (también la etiqueta "Turnos online" de la ficha), 9, 10, 12, 13 y 16.
-
-A medias:
-- 2: Wik Works queda dos veces en la home (botón flotante y tarjeta del bento); se sacó el botón del encabezado de ofertas. El botón flotante ya no aparece en avisos, guía, vecinos ni empresas (14).
-- 11: la maqueta de la banda de CV es más baja en el celular; los tres pasos quedan como estaban.
-
-Pendientes:
-- 15: siguen dos `padding-top:0` en línea en la home.
-- El panel de empresa (pestañas sólo con íconos) queda para otra vuelta.
+Resueltos: los 16 puntos y el panel de empresa.
+- 2 y 14: Wik Works aparece una sola vez en la home (la tarjeta del bento). El botón flotante queda sólo en buscar, changas y cosecha.
+- 11: en el celular, los tres pasos de la banda de CV van en una sola fila compacta.
+- 15: la home ya no tiene espaciados con estilos en línea.
+- Panel de empresa: en el celular las pestañas muestran su nombre, no sólo el ícono.
 
 Verificado: `npm test` en verde; sin scroll horizontal ni errores de consola en 375 y 1280 px. Se probó buscar, postularse de punta a punta (como visitante y con sesión), publicar, pedir turno, CV con IA y los filtros de vecinos.

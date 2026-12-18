@@ -2710,7 +2710,7 @@ function setupReveal() {
 const WIK_KEY = 'wk_wik_btn';
 const WIK_SEEN = 'wk_wik_seen';
 /* páginas donde estorbaría: el propio Wik Works, herramientas, formularios y fichas con barra abajo */
-const WIK_SKIP = new Set(['flyers', 'panel', 'admin', 'publish', 'auth', 'claim', 'claim-place', 'reset', 'place', 'cv', 'cvpro', 'job', 'guide', 'vecinos', 'companies', 'company']);
+const WIK_SKIP = new Set(['home', 'flyers', 'panel', 'admin', 'publish', 'auth', 'claim', 'claim-place', 'reset', 'place', 'cv', 'cvpro', 'job', 'guide', 'vecinos', 'companies', 'company']);
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* modo privado: no se recuerda */ } };
 function setupWikFab(page) {
