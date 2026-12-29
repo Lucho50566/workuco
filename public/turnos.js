@@ -15,6 +15,21 @@
   const MON = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const WEEK = [['lun', 'Lunes'], ['mar', 'Martes'], ['mie', 'Miércoles'], ['jue', 'Jueves'], ['vie', 'Viernes'], ['sab', 'Sábado'], ['dom', 'Domingo']];
   const DUR = [10, 15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480];
+  /* duraciones rápidas para tocar; cualquier otra se escribe en minutos */
+  const QUICK = [15, 20, 30, 40, 45, 60, 90];
+  const STEP_OPTS = [10, 15, 20, 30, 40, 45, 60];
+  const BUFFER_OPTS = [0, 5, 10, 15, 20, 30];
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  /* misma cuenta que el servidor (lib/turnos.js), para la vista previa sin turnos tomados */
+  function previewSlots(ranges, minutes, step, gap) {
+    const out = [];
+    for (const [o, c] of ranges) {
+      const O = toMin(o); const C = toMin(c);
+      for (let t = O; t + minutes <= C; t += step || minutes + gap) out.push(hhmm(t));
+    }
+    return out;
+  }
   const STATUS = {
     nuevo: ['Para confirmar', 'is-new'], confirmado: ['Confirmado', 'is-ok'], cancelado: ['Cancelado', 'is-off'], no_vino: ['No vino', 'is-miss'],
   };
@@ -77,7 +92,7 @@
                 <span class="tn-day-wd">${x.day === todayAR() ? 'Hoy' : dp.wd}</span><strong>${dp.d}</strong><span class="tn-day-m">${off ? '—' : dp.m}</span></button>`; }).join('')}</div>`}
         </div>` : ''}
         ${day ? `<div class="tn-step${st.time ? ' is-done' : ''}">
-          <h3><span class="tn-num">3</span> Elegí la hora <small>${esc(longDay(day.day))}</small></h3>
+          <h3><span class="tn-num">3</span> Elegí la hora <small>${esc(longDay(day.day))} · dura ${dur(s.minutes)}</small></h3>
           <div class="tn-times" role="radiogroup" aria-label="Hora">${day.slots.map((t) => `<button type="button" class="tn-time${t === st.time ? ' is-on' : ''}" role="radio" aria-checked="${t === st.time}" data-tn-time="${esc(t)}">${esc(t)}</button>`).join('')}</div>
         </div>` : ''}
         ${st.time ? `<form class="tn-step tn-form" id="tn-form" novalidate>
@@ -90,7 +105,7 @@
             <input class="tn-hp" type="text" name="website" id="tn-website" tabindex="-1" autocomplete="off" aria-hidden="true">
           </div>
           <p class="tn-privacy">${W.icon('lock', 14)} Tu celular lo ve sólo ${esc(p.name)}, para confirmarte el turno.</p>
-          <button class="btn btn-lime btn-lg tn-submit" type="submit">${W.icon('check', 18)} Pedir turno · ${esc(dayParts(st.day).wd)} ${dayParts(st.day).d} a las ${esc(st.time)}</button>
+          <button class="btn btn-lime btn-lg tn-submit" type="submit">${W.icon('check', 18)} Pedir turno · ${esc(dayParts(st.day).wd)} ${dayParts(st.day).d}, de ${esc(st.time)} a ${hhmm(toMin(st.time) + s.minutes)}</button>
         </form>` : ''}`;
       const name = $('#tn-name', box);
       if (name && st.focusForm) { st.focusForm = false; name.focus({ preventScroll: true }); $('#tn-form', box).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -328,13 +343,29 @@
     }
 
     /* ---------- configuración ---------- */
-    const svcRow = (x = {}) => `<div class="tn-svc-row">
-        <input class="input" data-k="name" maxlength="60" value="${esc(x.name || '')}" placeholder="Ej.: Corte de pelo" aria-label="Nombre del servicio">
-        <select class="input" data-k="minutes" aria-label="Duración">${DUR.map((m) => `<option value="${m}"${m === (x.minutes || 30) ? ' selected' : ''}>${dur(m)}</option>`).join('')}${x.minutes && !DUR.includes(x.minutes) ? `<option value="${x.minutes}" selected>${dur(x.minutes)}</option>` : ''}</select>
+    let svcSeq = 0;
+    const svcRow = (x = {}) => {
+      const m = x.minutes || 30;
+      const other = !QUICK.includes(m);
+      const uid = `svc${++svcSeq}`;
+      return `<div class="tn-svc-row" data-svc-row>
+        <div class="tn-svc-top">
+          <input class="input tn-svc-name" data-k="name" maxlength="60" value="${esc(x.name || '')}" placeholder="Ej.: Corte de pelo" aria-label="Nombre del servicio">
+          <button class="btn btn-ghost btn-sm btn-icon" type="button" data-tn-svc-del aria-label="Quitar servicio">${W.icon('trash', 16)}</button>
+        </div>
+        <div class="tn-dur" role="radiogroup" aria-label="Cuánto dura">
+          <span class="tn-dur-label">Dura</span>
+          ${QUICK.map((q) => `<button type="button" class="tn-dur-chip${!other && q === m ? ' is-on' : ''}" role="radio" aria-checked="${!other && q === m}" data-dur="${q}">${dur(q)}</button>`).join('')}
+          <button type="button" class="tn-dur-chip tn-dur-otra${other ? ' is-on' : ''}" role="radio" aria-checked="${other}" data-dur="otra">Otra</button>
+          <label class="tn-dur-custom"${other ? '' : ' hidden'} for="${uid}"><input class="input" id="${uid}" type="number" inputmode="numeric" min="5" max="600" step="5" data-k="custom" value="${other ? m : ''}" aria-label="Duración en minutos"><span>min</span></label>
+        </div>
+        <input type="hidden" data-k="minutes" value="${m}">
         <span class="tn-price"><span>$</span><input class="input" data-k="price" inputmode="numeric" value="${x.price ? esc(String(x.price)) : ''}" placeholder="Precio (opcional)" aria-label="Precio (opcional)"></span>
         <input type="hidden" data-k="id" value="${esc(x.id || '')}">
-        <button class="btn btn-ghost btn-sm btn-icon" type="button" data-tn-svc-del aria-label="Quitar servicio">${W.icon('trash', 16)}</button>
       </div>`;
+    };
+    /* configuraciones viejas sin `step` usaban una grilla de 30 */
+    const stepOf = (s) => (s.step === undefined || s.step === null ? 30 : Number(s.step) || 0);
     function configHtml() {
       const s = st.data.settings;
       const dayRow = ([k, label]) => {
@@ -373,16 +404,31 @@
         </section>
 
         <section class="card tn-cfg-block">
-          <h3><span class="tn-num">3</span> Reglas</h3>
+          <h3><span class="tn-num">3</span> ¿Cómo se ordenan los turnos?</h3>
+          <div class="tn-mode" role="radiogroup" aria-label="Cómo se ordenan los turnos">
+            <label class="tn-mode-opt"><input type="radio" name="mode" value="seguido"${stepOf(s) ? '' : ' checked'}>
+              <span><strong>Uno detrás de otro</strong><small>Cada turno empieza cuando termina el anterior. Sirve para cualquier duración, como 40 minutos.</small></span></label>
+            <label class="tn-mode-opt"><input type="radio" name="mode" value="fijo"${stepOf(s) ? ' checked' : ''}>
+              <span><strong>En horarios fijos</strong><small>Siempre a la misma hora, por ejemplo 9:00, 9:30 y 10:00.</small>
+              <span class="tn-mode-step">Cada ${sel('step', STEP_OPTS.map((v) => [v, `${v} minutos`]), stepOf(s) || 30)}</span></span></label>
+          </div>
+          <div class="tn-buffer">
+            <span class="tn-buffer-label">Margen entre turnos <span class="hint">(para limpiar, preparar o descansar)</span></span>
+            <div class="tn-buffer-chips" role="radiogroup" aria-label="Margen entre turnos">${BUFFER_OPTS.map((b) => `<label class="tn-dur-chip${b === (s.buffer || 0) ? ' is-on' : ''}"><input type="radio" name="buffer" value="${b}"${b === (s.buffer || 0) ? ' checked' : ''}>${b ? `${b} min` : 'Sin margen'}</label>`).join('')}</div>
+          </div>
+          <div class="tn-preview" id="tn-preview" aria-live="polite"></div>
+        </section>
+
+        <section class="card tn-cfg-block">
+          <h3><span class="tn-num">4</span> ¿Cuándo te pueden pedir?</h3>
           <div class="tn-rules">
-            <label class="field">Los turnos empiezan cada${sel('step', [[10, '10 minutos'], [15, '15 minutos'], [20, '20 minutos'], [30, '30 minutos'], [45, '45 minutos'], [60, '1 hora']], s.step)}</label>
             <label class="field">Pedir con al menos${sel('minNotice', [[0, 'Sin mínimo'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [240, '4 horas'], [720, '12 horas'], [1440, '1 día']], s.minNotice)}</label>
             <label class="field">Se puede pedir hasta${sel('daysAhead', [[7, '1 semana antes'], [14, '2 semanas antes'], [21, '3 semanas antes'], [30, '1 mes antes'], [60, '2 meses antes']], s.daysAhead)}</label>
           </div>
         </section>
 
         <section class="card tn-cfg-block">
-          <h3><span class="tn-num">4</span> Días que no atendés <span class="hint">(feriados, vacaciones)</span></h3>
+          <h3><span class="tn-num">5</span> Días que no atendés <span class="hint">(feriados, vacaciones)</span></h3>
           <div class="tn-closed-add"><input class="input" type="date" id="tn-closed-day" min="${esc(st.today)}" aria-label="Día cerrado"><button class="btn btn-ghost btn-sm" type="button" data-tn-closed-add>${W.icon('plus', 15)} Agregar</button></div>
           <div class="tn-closed-list" id="tn-closed-list">${(s.closed || []).map((d) => `<span class="tn-chip" data-closed="${esc(d)}">${esc(longDay(d))}<button type="button" data-tn-closed-del aria-label="Quitar ${esc(longDay(d))}">${W.icon('x', 13)}</button></span>`).join('') || '<span class="hint">Ninguno</span>'}</div>
         </section>
@@ -390,33 +436,87 @@
         <div class="tn-save"><button class="btn btn-primary btn-lg" type="submit">${W.icon('check', 18)} Guardar</button></div>
       </form>`;
     }
+    function readRow(r) {
+      return { id: $('[data-k=id]', r).value, name: $('[data-k=name]', r).value.trim(), minutes: Number($('[data-k=minutes]', r).value),
+        price: Number(String($('[data-k=price]', r).value).replace(/\D/g, '')) || 0 };
+    }
+    function readWeek(form) {
+      const week = {};
+      for (const row of $$('.tn-wday', form)) {
+        const g = (n) => $(`[data-w="${n}"]`, row).value;
+        week[row.dataset.wday] = $('[data-w-on]', row).checked ? [[g('0a'), g('0b')], [g('1a'), g('1b')]].filter(([a, b]) => a && b && b > a) : [];
+      }
+      return week;
+    }
+    /* "Así lo ve tu cliente": los horarios del primer día abierto para el primer servicio */
+    function renderPreview(form) {
+      const box = $('#tn-preview', form);
+      if (!box) return;
+      form.classList.toggle('is-fijo', form.mode.value === 'fijo');
+      const svc = $$('[data-svc-row]', form).map(readRow).find((x) => x.minutes >= 5) || { name: 'tu servicio', minutes: 30 };
+      const week = readWeek(form);
+      const day = WEEK.find(([k]) => week[k].length);
+      if (!day) { box.innerHTML = '<p class="tn-preview-empty">Marcá al menos un día de atención para ver tus horarios.</p>'; return; }
+      const step = form.mode.value === 'fijo' ? Number(form.step.value) : 0;
+      const gap = Number((form.querySelector('[name=buffer]:checked') || {}).value) || 0;
+      const slots = previewSlots(week[day[0]], svc.minutes, step, gap);
+      const shown = slots.slice(0, 11);
+      box.innerHTML = `<p class="tn-preview-title">Así lo ve tu cliente un ${esc(day[1].toLowerCase())}, para <strong>${esc(svc.name || 'tu servicio')}</strong> (${dur(svc.minutes)}):</p>
+        <div class="tn-preview-slots">${shown.map((t) => `<span>${t}</span>`).join('')}${slots.length > shown.length ? `<span class="is-more">+${slots.length - shown.length}</span>` : ''}${!slots.length ? '<span class="is-more">No entra ningún turno: revisá el horario o la duración</span>' : ''}</div>`;
+    }
+    function setDur(row, minutes) {
+      $('[data-k=minutes]', row).value = minutes;
+    }
     function wireConfig() {
       const form = $('#tn-config', root);
       if (!form) return;
+      form.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-dur]');
+        if (!chip) return;
+        const row = chip.closest('[data-svc-row]');
+        $$('[data-dur]', row).forEach((c) => { const on = c === chip; c.classList.toggle('is-on', on); c.setAttribute('aria-checked', on); });
+        const custom = $('.tn-dur-custom', row);
+        if (chip.dataset.dur === 'otra') {
+          custom.hidden = false;
+          const inp = $('input', custom);
+          if (!inp.value) inp.value = $('[data-k=minutes]', row).value;
+          inp.focus(); inp.select();
+          setDur(row, Number(inp.value) || 30);
+        } else {
+          custom.hidden = true;
+          setDur(row, Number(chip.dataset.dur));
+        }
+        renderPreview(form);
+      });
       form.addEventListener('change', (e) => {
         const on = e.target.closest('[data-w-on]');
         if (on) on.closest('.tn-wday').classList.toggle('is-on', on.checked);
+        if (e.target.name === 'buffer') $$('.tn-buffer-chips .tn-dur-chip', form).forEach((l) => l.classList.toggle('is-on', $('input', l).checked));
+        renderPreview(form);
       });
       form.addEventListener('input', (e) => {
         const r2 = e.target.closest('.tn-range-2');
         if (r2) r2.classList.toggle('is-empty', !$$('input', r2).some((i) => i.value));
+        const cu = e.target.closest('[data-k=custom]');
+        if (cu) setDur(cu.closest('[data-svc-row]'), Math.round(Number(cu.value)) || 0);
+        renderPreview(form);
       });
+      renderPreview(form);
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const week = {};
-        for (const row of $$('.tn-wday', form)) {
-          const k = row.dataset.wday;
-          const g = (n) => $(`[data-w="${n}"]`, row).value;
-          week[k] = $('[data-w-on]', row).checked ? [[g('0a'), g('0b')], [g('1a'), g('1b')]].filter(([a, b]) => a && b) : [];
+        const week = readWeek(form);
+        const services = $$('[data-svc-row]', form).map(readRow).filter((x) => x.name);
+        const bad = services.find((x) => !(x.minutes >= 5 && x.minutes <= 600));
+        if (bad) {
+          W.showAlert($('#tn-cfg-alert', form), `Poné cuánto dura "${bad.name}" (entre 5 y 600 minutos).`, 'error');
+          $('#tn-cfg-alert', form).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return;
         }
-        const services = $$('.tn-svc-row', form).map((r) => ({
-          id: $('[data-k=id]', r).value, name: $('[data-k=name]', r).value.trim(), minutes: Number($('[data-k=minutes]', r).value),
-          price: Number(String($('[data-k=price]', r).value).replace(/\D/g, '')) || 0,
-        })).filter((x) => x.name);
         const closed = $$('[data-closed]', form).map((x) => x.dataset.closed);
         const body = {
           enabled: form.enabled.checked, services, week, closed,
-          step: Number(form.step.value), minNotice: Number(form.minNotice.value), daysAhead: Number(form.daysAhead.value),
+          step: form.mode.value === 'fijo' ? Number(form.step.value) : 0,
+          buffer: Number((form.querySelector('[name=buffer]:checked') || {}).value) || 0, minNotice: Number(form.minNotice.value), daysAhead: Number(form.daysAhead.value),
         };
         const btn = $('[type=submit]', form);
         btn.disabled = true;
@@ -487,13 +587,15 @@
         const list = $('#tn-svc-list', root);
         list.insertAdjacentHTML('beforeend', svcRow());
         $('.tn-svc-row:last-child [data-k=name]', list).focus();
+        renderPreview($('#tn-config', root));
         return;
       }
       const sd = t.closest('[data-tn-svc-del]');
       if (sd) {
         const rows = $$('.tn-svc-row', root);
         if (rows.length > 1) sd.closest('.tn-svc-row').remove();
-        else $$('input', rows[0]).forEach((i) => { i.value = ''; });
+        else $$('input:not([type=hidden])', rows[0]).forEach((i) => { i.value = ''; });
+        renderPreview($('#tn-config', root));
         return;
       }
       if (t.closest('[data-tn-copy-mon]')) {
@@ -506,6 +608,7 @@
           for (const n of ['0a', '0b', '1a', '1b']) $(`[data-w="${n}"]`, row).value = $(`[data-w="${n}"]`, mon).value;
           $('.tn-range-2', row).classList.toggle('is-empty', !$('[data-w="1a"]', mon).value);
         }
+        renderPreview($('#tn-config', root));
         toast('Listo: de martes a viernes igual que el lunes', 'ok');
         return;
       }

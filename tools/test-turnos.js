@@ -176,6 +176,19 @@ async function main() {
     check('otro toma el horario liberado', nuevo.status === 201);
     check('reactivar el cancelado encima del nuevo: 409', (await ana.patch(`/api/my/places/${id}/turnos/${sof.id}`, { status: 'confirmado' })).status === 409);
 
+    console.log('— Duración libre (40 min) y margen —');
+    const m40 = await ana.put(`/api/my/places/${id}/turnos`, config({ services: [{ name: 'Uñas', minutes: 40 }], step: 0, buffer: 10, week: { ...ALL_WEEK } }));
+    check('guarda 40 min, "uno detrás de otro" y margen', m40.status === 200 && m40.data.settings.services[0].minutes === 40 && m40.data.settings.step === 0 && m40.data.settings.buffer === 10);
+    const unas = m40.data.settings.services[0].id;
+    const d40 = T.addDays(T.todayAR(), 5);
+    const sl40 = (await pub.get(`/api/places/${slug}/turnos?service=${unas}`)).data.days.find((x) => x.day === d40).slots;
+    check('ofrece 09:00, 09:50, 10:40…', sl40.slice(0, 3).join() === '09:00,09:50,10:40', sl40.join());
+    check('reserva a las 09:50 (40 min)', (await client('10.0.0.40').post(`/api/places/${slug}/turnos`, { ...pedido, service: unas, day: d40, time: '09:50', phone: '2622 640640' })).status === 201);
+    check('un horario que no está en la lista se rechaza (09:30)', (await client('10.0.0.41').post(`/api/places/${slug}/turnos`, { ...pedido, service: unas, day: d40, time: '09:30', phone: '2622 641641' })).status === 409);
+    const sl40b = (await pub.get(`/api/places/${slug}/turnos?service=${unas}`)).data.days.find((x) => x.day === d40).slots;
+    check('el turno de antes sigue (09:00 + 40 + 10 de margen = 09:50) y el siguiente es 10:40', !sl40b.includes('09:50') && sl40b.includes('09:00') && sl40b.includes('10:40'), sl40b.join());
+    await ana.put(`/api/my/places/${id}/turnos`, config());
+
     console.log('— Negocio con cuenta de empresa —');
     const emp = client();
     await emp.post('/api/auth/login', { email: 'cafe@demo.workuco', password: 'demo12345' });
